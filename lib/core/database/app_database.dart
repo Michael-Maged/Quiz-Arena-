@@ -84,6 +84,16 @@ class AppDatabase {
     await batch.commit(noResult: true);
   }
 
+  /// Whether a table exists. Lets a part read another part's table safely
+  /// before that part has registered it (for example history before `matches` exists).
+  Future<bool> tableExists(String table) async {
+    final rows = await (await db).rawQuery(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [table],
+    );
+    return rows.isNotEmpty;
+  }
+
   /// Closes the database. The next call to [db] opens it again.
   Future<void> close() async {
     final current = _db;
