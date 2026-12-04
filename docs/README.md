@@ -9,6 +9,7 @@ This folder has one plan per part of the project. Read the **shared setup** firs
 | [part-2-networking-and-questions.md](part-2-networking-and-questions.md) | Part 2 – Dio client, interceptors, Open Trivia DB, question cache, Game Setup. |
 | [part-3-game-engine.md](part-3-game-engine.md) | Part 3 – Question screen, timer, scoring, lifelines, pass-and-play, results. |
 | [part-4-database-sync-leaderboards.md](part-4-database-sync-leaderboards.md) | Part 4 – SQLite database + encryption, offline queue and sync, leaderboards, history. |
+| [adr/0004-part-4-database-sync-leaderboards.md](adr/0004-part-4-database-sync-leaderboards.md) | Part 4 decision record: every decision and every file explained, one section each. |
 | [part-5-challenges-packs-notifications.md](part-5-challenges-packs-notifications.md) | Part 5 – Friend challenges, question packs, notifications, auto-test script. |
 
 ## How each plan is organised
