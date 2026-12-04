@@ -57,55 +57,20 @@ Do these in order, on one branch (`shared/setup`), and merge it to `main` at the
 
 ### 4. Shared models (`lib/core/contracts/models/`)
 
-Plain Dart classes, with `toMap()` / `fromMap()`. Agree on the fields **now**:
+Plain Dart classes with `toMap()` / `fromMap()`. **Done**: see the files for every field.
 
-```dart
-enum Difficulty { easy, medium, hard }
-enum GameMode { solo, passAndPlay, challenge, pack, daily }
+| Model | What it is |
+|-------|-----------|
+| `Difficulty`, `GameMode` | Enums. `GameMode.countsForLeaderboard` is true only for solo and daily. |
+| `Category` | `id`, `name`. |
+| `Question` | `id` (stable hash), `categoryId`, `difficulty`, `text`, `correctAnswer`, `incorrectAnswers` (3). |
+| `GameConfig` | `mode`, `categoryId`, `difficulty`, `questionCount` (5–50), `playerNames`, `presetQuestions`, `challengeId`, `packId`. The `extra` of `/game`. |
+| `AnswerRecord` | `questionId`, `questionText`, `correctAnswer`, `chosenAnswer` (null = skipped/timeout), `isCorrect`, `timeTakenMs`, `points`. |
+| `MatchResult` | `matchId` (UUID made on the device), `config`, `playerUid`, `playerName`, `score`, `answers`, `finishedAt`. |
+| `PlayerProfile` | `uid`, `nickname`, `isGuest`. |
+| `Challenge`, `QuestionPack` | Fields from Part 5's plan. |
 
-class Category { final int id; final String name; }
-
-class Question {
-  final String id;            // stable ID (hash of the text) so we can de-duplicate
-  final int? categoryId;
-  final Difficulty difficulty;
-  final String text;
-  final String correctAnswer;
-  final List<String> incorrectAnswers;  // exactly 3
-}
-
-class GameConfig {
-  final GameMode mode;
-  final int? categoryId;
-  final Difficulty? difficulty;
-  final int questionCount;              // 5–50
-  final List<String> playerNames;       // 1 for solo, 2–4 for pass-and-play
-  final List<Question>? presetQuestions; // filled for challenges, packs, daily challenge
-  final String? challengeId;            // filled when answering a friend challenge
-  final String? packId;                 // filled when playing a custom pack
-}
-
-class AnswerRecord {
-  final String questionId;
-  final String? chosenAnswer;  // null = skipped or time ran out
-  final bool isCorrect;
-  final int timeTakenMs;
-}
-
-class MatchResult {
-  final String matchId;        // UUID created on the device
-  final GameConfig config;
-  final String playerName;
-  final int score;
-  final List<AnswerRecord> answers;
-  final DateTime finishedAt;
-}
-
-class PlayerProfile { final String uid; final String nickname; final bool isGuest; }
-class Challenge { /* Part 5 fills the fields in the shared setup */ }
-class QuestionPack { /* Part 5 fills the fields in the shared setup */ }
-```
-
+Import everything with `import 'package:quiz_arena/core/contracts/contracts.dart';`.
 ### 5. Contracts (interfaces) and fakes
 
 Each interface goes in `lib/core/contracts/`, and its fake in `lib/core/fakes/`.
@@ -120,7 +85,7 @@ The **owner** writes the interface and the fake in the shared setup, then the re
 | `MatchHistoryRepository` | `recentMatches()`, `playedDays()`, `accuracyByCategory()` (reads Part 3's `matches` tables) | Part 4 | Parts 1, 4 |
 | `ChallengeRepository` | `submitChallengeResult(challengeId, MatchResult)` | Part 5 | Part 3 |
 | `NotificationService` | `show(type, payload)`, `schedule(...)`, `cancel(id)` | Part 5 | Part 1 |
-| `AppDatabase` | `registerTables(TableDefinition)`, `db` | Part 4 | everyone with tables |
+| `AppDatabase` (`lib/core/database/`) | `registerTables(TableDefinition)`, `db`, `close()` | Part 4 | everyone with tables |
 
 Example of a fake:
 
