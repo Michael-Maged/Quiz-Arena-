@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../features/arena/views/arena_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
 
@@ -48,8 +49,8 @@ GoRouter buildRouter({String initialLocation = Routes.home}) => GoRouter(
         // Part 4
         GoRoute(
           path: Routes.arena,
-          builder: (_, _) =>
-              const PlaceholderPage(title: 'Leaderboards & Profile', owner: 'Part 4'),
+          builder: (_, state) =>
+              ArenaScreen(initialTab: ArenaTab.parse(state.uri.queryParameters['tab'])),
         ),
         // Part 5
         GoRoute(
