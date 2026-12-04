@@ -7,6 +7,7 @@ import 'app/app.dart';
 import 'app/app_dependencies.dart';
 import 'app/providers.dart';
 import 'core/database/app_database.dart';
+import 'firebase_options.dart';
 
 /// Only wires things together. Each part's code lives in its own folder.
 Future<void> main() async {
@@ -28,7 +29,7 @@ Future<void> main() async {
 /// `flutterfire configure` (see docs/shared-setup.md); the app then runs on fakes.
 Future<bool> _initFirebase() async {
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     return true;
   } catch (e) {
     debugPrint('Firebase is not configured yet, using fakes: $e');
