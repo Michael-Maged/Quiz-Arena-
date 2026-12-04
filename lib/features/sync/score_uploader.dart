@@ -27,6 +27,9 @@ abstract interface class ScoreUploader {
 /// leaderboards/global/entries/{uid}           totalScore + score, gamesPlayed + 1
 /// leaderboards/weekly_{weekId}/entries/{uid}  bestScore = max(old, score)
 /// ```
+/// Each entry stores lastMatchId, so irestore.rules can check that the new totals match
+/// the marker created in the same transaction.
+///
 /// If the marker exists, the transaction changes nothing. Otherwise it writes the
 /// marker and the totals together. If two devices race, Firestore retries the
 /// transaction that lost, which then sees the marker.
@@ -78,6 +81,7 @@ class FirestoreScoreUploader implements ScoreUploader {
         global,
         {
           'nickname': score.nickname,
+          'lastMatchId': score.matchId,
           'totalScore': oldTotal + score.score,
           'gamesPlayed': oldGames + 1,
           'updatedAt': now,
@@ -88,6 +92,7 @@ class FirestoreScoreUploader implements ScoreUploader {
         weekly,
         {
           'nickname': score.nickname,
+          'lastMatchId': score.matchId,
           'bestScore': oldBest == null ? score.score : max(oldBest, score.score),
           'updatedAt': now,
         },

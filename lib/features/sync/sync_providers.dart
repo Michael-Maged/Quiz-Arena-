@@ -8,6 +8,9 @@ import '../../core/contracts/contracts.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/db_lifecycle.dart';
 import '../../core/fakes/fake_match_history_repository.dart';
+import '../leaderboard/data_sources/firestore_leaderboard.dart';
+import '../leaderboard/repositories/leaderboard_repository.dart';
+import '../leaderboard/view_models/leaderboard_view_model.dart';
 import 'pending_scores_store.dart';
 import 'pending_scores_tables.dart';
 import 'score_submitter_impl.dart';
@@ -53,5 +56,18 @@ List<SingleChildWidget> syncProviders(AppDependencies deps) {
       ),
     ),
     Provider<MatchHistoryRepository>.value(value: FakeMatchHistoryRepository()),
+    Provider<LeaderboardRepository>.value(
+      value: deps.firebaseReady
+          ? FirestoreLeaderboardRepository(FirebaseFirestore.instance)
+          : const EmptyLeaderboardRepository(),
+    ),
+    // Above the Arena screen, so the Global / This week choice survives rotation.
+    ChangeNotifierProvider<LeaderboardViewModel>(
+      create: (context) => LeaderboardViewModel(
+        repository: context.read<LeaderboardRepository>(),
+        auth: context.read<AuthRepository>(),
+        sync: context.read<SyncService>(),
+      ),
+    ),
   ];
 }

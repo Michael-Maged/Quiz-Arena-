@@ -1,0 +1,118 @@
+rules_version = '2';
+
+// Quiz Arena security rules. Owner: Part 4. Other parts add their collections
+// through a pull request (see the "Other parts" section at the bottom).
+//
+// Deploy:  firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- helpers ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Guests sign in anonymously: they can play, but not write to the leaderboards.
+    function isMember() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isSelf(uid) {
+      return isMember() && request.auth.uid == uid;
+    }
+
+    function scorePath(matchId) {
+      return /databases/$(database)/documents/scores/$(matchId);
+    }
+
+    function lastMatchId() {
+      return request.resource.data.lastMatchId;
+    }
+
+    // A leaderboard entry may only change together with a NEW score marker created
+    // in the same transaction. This is what makes a score count exactly once.
+    function createsMarkerNow() {
+      return lastMatchId() is string
+        && !exists(scorePath(lastMatchId()))
+        && existsAfter(scorePath(lastMatchId()));
+    }
+
+    function newMarker() {
+      return getAfter(scorePath(lastMatchId())).data;
+    }
+
+    function before(field, fallback) {
+      return resource == null ? fallback : resource.data.get(field, fallback);
+    }
+
+    function validNickname() {
+      return request.resource.data.nickname is string
+        && request.resource.data.nickname.size() > 0
+        && request.resource.data.nickname.size() <= 30;
+    }
+
+    // ---------- scores: "already counted" markers ----------
+    // scores/{matchId} { uid, score, mode, weekId, createdAt }
+
+    match /scores/{matchId} {
+      allow read: if isSelf(resource.data.uid);
+      allow create: if isSelf(request.resource.data.uid)
+        && request.resource.data.keys().hasOnly(['uid', 'score', 'mode', 'weekId', 'createdAt'])
+        && request.resource.data.score is int
+        // 50 questions x (200 base + 100 time bonus) x 2 streak = 30000 at most
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 30000
+        && request.resource.data.mode in ['solo', 'daily']
+        && request.resource.data.weekId is string
+        && request.resource.data.weekId.matches('[0-9]{4}-W[0-9]{2}')
+        && request.resource.data.createdAt is timestamp;
+      // Markers are never changed or removed, so a match can never be counted again.
+      allow update, delete: if false;
+    }
+
+    // ---------- global leaderboard ----------
+    // leaderboards/global/entries/{uid} { nickname, totalScore, gamesPlayed, lastMatchId, updatedAt }
+
+    match /leaderboards/global/entries/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isSelf(uid)
+        && request.resource.data.keys()
+             .hasOnly(['nickname', 'totalScore', 'gamesPlayed', 'lastMatchId', 'updatedAt'])
+        && validNickname()
+        && createsMarkerNow()
+        && newMarker().uid == uid
+        && request.resource.data.totalScore == before('totalScore', 0) + newMarker().score
+        && request.resource.data.gamesPlayed == before('gamesPlayed', 0) + 1
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- weekly leaderboards ----------
+    // leaderboards/weekly_{yyyy-Www}/entries/{uid} { nickname, bestScore, lastMatchId, updatedAt }
+
+    match /leaderboards/{board}/entries/{uid} {
+      allow read: if signedIn();
+      allow create, update: if board != 'global'
+        && isSelf(uid)
+        && request.resource.data.keys()
+             .hasOnly(['nickname', 'bestScore', 'lastMatchId', 'updatedAt'])
+        && validNickname()
+        && createsMarkerNow()
+        && newMarker().uid == uid
+        // the week the match was played
+        && board == 'weekly_' + newMarker().weekId
+        // best score only goes up
+        && request.resource.data.bestScore == (
+             before('bestScore', -1) > newMarker().score
+               ? before('bestScore', -1)
+               : newMarker().score)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- other parts ----------
+    // Part 1 (players), Part 2 (daily challenge) and Part 5 (challenges, packs) add
+    // their rules here. Anything not listed is denied.
+  }
+}
