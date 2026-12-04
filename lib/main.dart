@@ -7,14 +7,20 @@ import 'app/app.dart';
 import 'app/app_dependencies.dart';
 import 'app/providers.dart';
 import 'core/database/app_database.dart';
+import 'core/database/db_key_store.dart';
 
 /// Only wires things together. Each part's code lives in its own folder.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // The database file is encrypted with SQLCipher. The key is created on first launch
+  // and kept in secure storage (Android Keystore). If you ran an older build that made
+  // an unencrypted database, uninstall the app once so it is recreated encrypted.
+  final keyStore = DbKeyStore(const SecureStorageSecretStore());
   final database = AppDatabase(
     databaseFactory: databaseFactory,
     path: p.join(await databaseFactory.getDatabasesPath(), 'quiz_arena.db'),
+    passwordProvider: keyStore.getOrCreateKey,
   );
   final deps = AppDependencies(
     database: database,
