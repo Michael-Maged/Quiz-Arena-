@@ -1,0 +1,77 @@
+import 'package:go_router/go_router.dart';
+
+import 'placeholder_page.dart';
+import 'routes.dart';
+
+/// All routes of the app. Each part swaps its placeholder for its real screen here
+/// (through a pull request, because this file is shared).
+GoRouter buildRouter({String initialLocation = Routes.home}) => GoRouter(
+      initialLocation: initialLocation,
+      routes: [
+        // Part 1
+        GoRoute(
+          path: Routes.splash,
+          builder: (_, _) => const PlaceholderPage(title: 'Splash', owner: 'Part 1'),
+        ),
+        GoRoute(
+          path: Routes.login,
+          builder: (_, _) => const PlaceholderPage(title: 'Login', owner: 'Part 1'),
+        ),
+        GoRoute(
+          path: Routes.register,
+          builder: (_, _) => const PlaceholderPage(title: 'Register', owner: 'Part 1'),
+        ),
+        GoRoute(
+          path: Routes.forgotPassword,
+          builder: (_, _) =>
+              const PlaceholderPage(title: 'Forgot password', owner: 'Part 1'),
+        ),
+        GoRoute(
+          path: Routes.home,
+          builder: (_, _) => const PlaceholderPage(title: 'Home', owner: 'Part 1'),
+        ),
+        // Part 2
+        GoRoute(
+          path: Routes.setup,
+          builder: (_, _) => const PlaceholderPage(title: 'Game Setup', owner: 'Part 2'),
+        ),
+        // Part 3
+        GoRoute(
+          path: Routes.game,
+          builder: (_, _) => const PlaceholderPage(title: 'Question', owner: 'Part 3'),
+        ),
+        GoRoute(
+          path: Routes.results,
+          builder: (_, _) =>
+              const PlaceholderPage(title: 'Results & Review', owner: 'Part 3'),
+        ),
+        // Part 4
+        GoRoute(
+          path: Routes.arena,
+          builder: (_, _) =>
+              const PlaceholderPage(title: 'Leaderboards & Profile', owner: 'Part 4'),
+        ),
+        // Part 5
+        GoRoute(
+          path: Routes.packs,
+          builder: (_, _) =>
+              const PlaceholderPage(title: 'Question Packs', owner: 'Part 5'),
+          routes: [
+            GoRoute(
+              path: 'edit/:id',
+              builder: (_, _) =>
+                  const PlaceholderPage(title: 'Edit pack', owner: 'Part 5'),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: Routes.challengeNew,
+          builder: (_, _) =>
+              const PlaceholderPage(title: 'New challenge', owner: 'Part 5'),
+        ),
+        GoRoute(
+          path: '${Routes.challenge}/:id',
+          builder: (_, _) => const PlaceholderPage(title: 'Challenge', owner: 'Part 5'),
+        ),
+      ],
+    );

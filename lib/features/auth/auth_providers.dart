@@ -1,0 +1,14 @@
+import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
+
+import '../../app/app_dependencies.dart';
+import '../../core/contracts/contracts.dart';
+import '../../core/fakes/fake_auth_repository.dart';
+import '../../core/fakes/fake_voice_service.dart';
+
+/// Part 1's providers. Swap a fake for the real version here, in one line.
+/// Register Part 1's tables (players) on `deps.database` here too.
+List<SingleChildWidget> authProviders(AppDependencies deps) => [
+      Provider<AuthRepository>.value(value: FakeAuthRepository()),
+      Provider<VoiceService>.value(value: FakeVoiceService()),
+    ];
