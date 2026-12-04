@@ -1,4 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Open Trivia DB + Firebase -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- connectivity_plus: know when the connection comes back (offline queue) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- speech_to_text: answer and navigate by voice -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- flutter_local_notifications (Android 13+) and scheduled reminders -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:label="quiz_arena"
         android:name="${applicationName}"
@@ -37,6 +46,14 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- speech_to_text: find the speech recognition service -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+        <!-- flutter_tts: find the text-to-speech engine -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
