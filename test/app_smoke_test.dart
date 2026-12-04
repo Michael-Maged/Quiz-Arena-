@@ -21,6 +21,7 @@ void main() {
     await tester.tap(find.text('Arena'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Leaderboards & Profile – built by Part 4'), findsOneWidget);
+    expect(find.text('Leaderboards & Profile'), findsOneWidget);
+    expect(find.textContaining('No scores yet'), findsOneWidget); // Firebase off → empty board
   });
 }
