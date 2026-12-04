@@ -7,7 +7,8 @@ import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/db_lifecycle.dart';
-import '../../core/fakes/fake_match_history_repository.dart';
+import '../history/repositories/match_history_repository_impl.dart';
+import '../history/view_models/history_view_model.dart';
 import '../leaderboard/data_sources/firestore_leaderboard.dart';
 import '../leaderboard/repositories/leaderboard_repository.dart';
 import '../leaderboard/view_models/leaderboard_view_model.dart';
@@ -55,7 +56,14 @@ List<SingleChildWidget> syncProviders(AppDependencies deps) {
         auth: context.read<AuthRepository>(),
       ),
     ),
-    Provider<MatchHistoryRepository>.value(value: FakeMatchHistoryRepository()),
+    // Reads Part 3's match tables; empty until they exist.
+    Provider<MatchHistoryRepository>.value(value: MatchHistoryRepositoryImpl(deps.database)),
+    ChangeNotifierProvider<HistoryViewModel>(
+      create: (context) => HistoryViewModel(
+        repository: context.read<MatchHistoryRepository>(),
+        auth: context.read<AuthRepository>(),
+      ),
+    ),
     Provider<LeaderboardRepository>.value(
       value: deps.firebaseReady
           ? FirestoreLeaderboardRepository(FirebaseFirestore.instance)
