@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
@@ -8,20 +10,34 @@ import '../../core/fakes/fake_voice_service.dart';
 import '../../core/theme/theme_view_model.dart';
 import 'data_sources/players_store.dart';
 import 'data_sources/players_tables.dart';
+import 'repositories/firebase_auth_repository.dart';
 
 /// Part 1's providers. Swap a fake for the real version here, in one line.
 /// Register Part 1's tables (players) on `deps.database` here too.
 List<SingleChildWidget> authProviders(AppDependencies deps) {
   // First in buildProviders: other parts' tables may point to players.
   deps.database.registerTables(playersTables);
+  final players = PlayersStore(deps.database);
 
   return [
     // Reads the saved choice at once, so the first frame has the right theme.
     ChangeNotifierProvider<ThemeViewModel>(
       create: (_) => ThemeViewModel(preferences: deps.preferences),
     ),
-    Provider<PlayersStore>.value(value: PlayersStore(deps.database)),
-    Provider<AuthRepository>.value(value: FakeAuthRepository()),
+    Provider<PlayersStore>.value(value: players),
+    // The fake stays for tests and for a build without Firebase configured.
+    Provider<AuthRepository>(
+      create: (_) => deps.firebaseReady
+          ? FirebaseAuthRepository(
+              auth: FirebaseAuth.instance,
+              firestore: FirebaseFirestore.instance,
+              players: players,
+            )
+          : FakeAuthRepository(),
+      dispose: (_, repository) {
+        if (repository is FirebaseAuthRepository) repository.dispose();
+      },
+    ),
     Provider<VoiceService>.value(value: FakeVoiceService()),
   ];
 }
