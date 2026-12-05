@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/arena/views/arena_screen.dart';
+import '../features/auth/views/login_screen.dart';
 import '../features/auth/views/splash_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
@@ -17,7 +18,7 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
         ),
         GoRoute(
           path: Routes.login,
-          builder: (_, _) => const PlaceholderPage(title: 'Login', owner: 'Part 1'),
+          builder: (_, _) => const LoginScreen(),
         ),
         GoRoute(
           path: Routes.register,
