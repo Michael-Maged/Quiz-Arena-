@@ -1,7 +1,9 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/arena/views/arena_screen.dart';
+import '../features/auth/views/forgot_password_screen.dart';
 import '../features/auth/views/login_screen.dart';
+import '../features/auth/views/register_screen.dart';
 import '../features/auth/views/splash_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
@@ -22,12 +24,11 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
         ),
         GoRoute(
           path: Routes.register,
-          builder: (_, _) => const PlaceholderPage(title: 'Register', owner: 'Part 1'),
+          builder: (_, _) => const RegisterScreen(),
         ),
         GoRoute(
           path: Routes.forgotPassword,
-          builder: (_, _) =>
-              const PlaceholderPage(title: 'Forgot password', owner: 'Part 1'),
+          builder: (_, _) => const ForgotPasswordScreen(),
         ),
         GoRoute(
           path: Routes.home,
