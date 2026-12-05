@@ -155,8 +155,23 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---------- daily challenge (Part 1) ----------
+    // daily/{yyyy-MM-dd} { questions: [10 questions], createdAt }
+    // The first player of the day creates it in a transaction; after that it never
+    // changes, so every player gets the same questions.
+
+    match /daily/{day} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.keys().hasOnly(['questions', 'createdAt'])
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() == 10
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
     // ---------- other parts ----------
-    // Part 2 (daily challenge) and Part 5 (challenges, packs) add their rules here.
-    // Anything not listed is denied.
+    // Part 5 (challenges, packs) adds its rules here. Anything not listed is denied.
   }
 }
