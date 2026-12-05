@@ -12,6 +12,24 @@ import 'package:quiz_arena/features/history/views/history_tab.dart';
 import 'package:quiz_arena/features/leaderboard/repositories/leaderboard_repository.dart';
 import 'package:quiz_arena/features/leaderboard/view_models/leaderboard_view_model.dart';
 import 'package:quiz_arena/features/leaderboard/views/leaderboard_tab.dart';
+import 'package:quiz_arena/core/contracts/contracts.dart';
+import 'package:quiz_arena/core/theme/theme_view_model.dart';
+import 'package:quiz_arena/core/voice/voice_settings.dart';
+import 'package:quiz_arena/features/profile/repositories/profile_repository.dart';
+import 'package:quiz_arena/features/profile/view_models/profile_view_model.dart';
+import 'package:quiz_arena/features/profile/views/profile_tab.dart';
+
+/// Keeps avatars in memory, so the profile tab needs no database here.
+class _MemoryProfileRepository implements ProfileRepository {
+  final _avatars = <String, String>{};
+
+  @override
+  Future<String?> avatar(String uid) async => _avatars[uid];
+
+  @override
+  Future<void> setAvatar(PlayerProfile player, String avatar) async =>
+      _avatars[player.uid] = avatar;
+}
 
 const _phone = Size(400, 800);
 const _tablet = Size(1100, 800);
@@ -53,6 +71,15 @@ Future<GoRouter> _pumpArena(
             auth: auth,
           ),
         ),
+        // Part 1's profile tab.
+        ChangeNotifierProvider(create: (_) => ThemeViewModel()),
+        ChangeNotifierProvider(
+          create: (_) => ProfileViewModel(
+            auth: auth,
+            profile: _MemoryProfileRepository(),
+            voice: VoiceSettings(),
+          ),
+        ),
       ],
       child: MaterialApp.router(theme: theme ?? AppTheme.light, routerConfig: router),
     ),
@@ -72,7 +99,7 @@ void main() {
   for (final (tab, finder) in [
     ('history', find.byType(HistoryTab)),
     ('challenges', find.text('Challenges – built by Part 5')),
-    ('profile', find.text('Profile – built by Part 1')),
+    ('profile', find.byType(ProfileTab)),
   ]) {
     testWidgets('?tab=$tab opens that tab', (tester) async {
       await _pumpArena(tester, location: '${Routes.arena}?tab=$tab');
@@ -109,7 +136,7 @@ void main() {
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Profile – built by Part 1'), findsOneWidget);
+      expect(find.byType(ProfileTab), findsOneWidget);
       expect(tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex, 3);
     });
   }

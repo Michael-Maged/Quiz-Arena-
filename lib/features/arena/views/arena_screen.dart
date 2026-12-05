@@ -5,6 +5,7 @@ import '../../../app/routes.dart';
 import '../../../core/theme/spacing.dart';
 import '../../history/views/history_tab.dart';
 import '../../leaderboard/views/leaderboard_tab.dart';
+import '../../profile/views/profile_tab.dart';
 
 /// The "Leaderboards & Profile" screen (screen 6). Owner: Part 4.
 ///
@@ -80,12 +81,7 @@ class _ArenaScreenState extends State<ArenaScreen> with SingleTickerProviderStat
             title: 'Challenges',
             owner: 'Part 5',
           ),
-        // Part 1 swaps in its profile widget here.
-        ArenaTab.profile => const _ComingSoon(
-            icon: Icons.person_outline,
-            title: 'Profile',
-            owner: 'Part 1',
-          ),
+        ArenaTab.profile => const ProfileTab(), // Part 1
       };
 
   @override
