@@ -2,6 +2,7 @@ import 'package:provider/single_child_widget.dart';
 
 import '../features/auth/auth_providers.dart';
 import '../features/game/game_providers.dart';
+import '../features/home/home_providers.dart';
 import '../features/packs/packs_providers.dart';
 import '../features/setup/setup_providers.dart';
 import '../features/sync/sync_providers.dart';
@@ -18,4 +19,6 @@ List<SingleChildWidget> buildProviders(AppDependencies deps) => [
       ...gameProviders(deps), // Part 3
       ...packsProviders(deps), // Part 5
       ...syncProviders(deps), // Part 4
+      // Last: Home reads providers from Parts 2, 4 and 5.
+      ...homeProviders(deps), // Part 1
     ];

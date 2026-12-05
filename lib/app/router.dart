@@ -5,6 +5,7 @@ import '../features/auth/views/forgot_password_screen.dart';
 import '../features/auth/views/login_screen.dart';
 import '../features/auth/views/register_screen.dart';
 import '../features/auth/views/splash_screen.dart';
+import '../features/home/views/home_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
 
@@ -32,7 +33,7 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
         ),
         GoRoute(
           path: Routes.home,
-          builder: (_, _) => const PlaceholderPage(title: 'Home', owner: 'Part 1'),
+          builder: (_, _) => const HomeScreen(),
         ),
         // Part 2
         GoRoute(
