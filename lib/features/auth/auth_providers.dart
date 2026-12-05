@@ -8,6 +8,9 @@ import '../../core/contracts/contracts.dart';
 import '../../core/fakes/fake_auth_repository.dart';
 import '../../core/fakes/fake_voice_service.dart';
 import '../../core/theme/theme_view_model.dart';
+import '../../core/voice/voice_settings.dart';
+import '../profile/repositories/profile_repository.dart';
+import '../profile/view_models/profile_view_model.dart';
 import 'data_sources/players_store.dart';
 import 'data_sources/players_tables.dart';
 import 'repositories/firebase_auth_repository.dart';
@@ -44,5 +47,17 @@ List<SingleChildWidget> authProviders(AppDependencies deps) {
       create: (context) => AuthViewModel(repository: context.read<AuthRepository>()),
     ),
     Provider<VoiceService>.value(value: FakeVoiceService()),
+    Provider<VoiceSettings>.value(value: VoiceSettings(preferences: deps.preferences)),
+    // Above the router, so the profile tab keeps its state when tabs or layouts change.
+    ChangeNotifierProvider<ProfileViewModel>(
+      create: (context) => ProfileViewModel(
+        auth: context.read<AuthRepository>(),
+        profile: ProfileRepository(
+          players: players,
+          firestore: deps.firebaseReady ? FirebaseFirestore.instance : null,
+        ),
+        voice: context.read<VoiceSettings>(),
+      ),
+    ),
   ];
 }
