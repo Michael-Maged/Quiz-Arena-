@@ -111,8 +111,52 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- players and nicknames (Part 1) ----------
+    // players/{uid}             { nickname, nicknameLower, avatar, createdAt }
+    // nicknames/{nicknameLower} { uid }
+    //
+    // Register writes both documents in one transaction. Each rule checks the other
+    // document as it will be after the transaction, so a player can only be created
+    // together with its nickname, and a nickname can never be taken twice.
+
+    function playerPath(uid) {
+      return /databases/$(database)/documents/players/$(uid);
+    }
+
+    function nicknamePath(key) {
+      return /databases/$(database)/documents/nicknames/$(key);
+    }
+
+    match /players/{uid} {
+      allow read: if signedIn();
+      allow create: if isSelf(uid)
+        && request.resource.data.keys()
+             .hasOnly(['nickname', 'nicknameLower', 'avatar', 'createdAt'])
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.matches('[A-Za-z0-9_]{3,15}')
+        && request.resource.data.nicknameLower == request.resource.data.nickname.lower()
+        && request.resource.data.createdAt == request.time
+        && getAfter(nicknamePath(request.resource.data.nicknameLower)).data.uid == uid;
+      // The nickname is fixed after registration; only the avatar may change.
+      allow update: if isSelf(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['avatar']);
+      allow delete: if false;
+    }
+
+    match /nicknames/{key} {
+      // Register reads it inside the transaction to see if it is taken.
+      allow read: if signedIn();
+      allow create: if isMember()
+        && key.matches('[a-z0-9_]{3,15}')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(playerPath(request.auth.uid)).data.nicknameLower == key;
+      // Never changed or removed, so nobody can take a nickname that is in use.
+      allow update, delete: if false;
+    }
+
     // ---------- other parts ----------
-    // Part 1 (players), Part 2 (daily challenge) and Part 5 (challenges, packs) add
-    // their rules here. Anything not listed is denied.
+    // Part 2 (daily challenge) and Part 5 (challenges, packs) add their rules here.
+    // Anything not listed is denied.
   }
 }
