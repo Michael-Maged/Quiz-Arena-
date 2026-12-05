@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_sqlcipher/sqflite.dart' show databaseFactory;
 
 import 'app/app.dart';
@@ -26,6 +27,8 @@ Future<void> main() async {
   final deps = AppDependencies(
     database: database,
     firebaseReady: await _initFirebase(),
+    // Loaded before runApp, so the first frame already has the saved theme.
+    preferences: await SharedPreferences.getInstance(),
   );
 
   runApp(QuizArenaApp(providers: buildProviders(deps)));

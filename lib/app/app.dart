@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/theme/theme_view_model.dart';
 import 'router.dart';
 import 'routes.dart';
 
@@ -36,13 +37,16 @@ class _QuizArenaAppState extends State<QuizArenaApp> {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: widget.providers,
-      child: MaterialApp.router(
-        title: 'Quiz Arena',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: ThemeMode.system, // Part 1 replaces this with the saved choice
-        routerConfig: _router,
+      // Rebuilds only the MaterialApp when the player changes the theme.
+      child: Consumer<ThemeViewModel>(
+        builder: (_, theme, _) => MaterialApp.router(
+          title: 'Quiz Arena',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: theme.mode,
+          routerConfig: _router,
+        ),
       ),
     );
   }
