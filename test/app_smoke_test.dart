@@ -8,7 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 void main() {
   setUpAll(sqfliteFfiInit);
 
-  testWidgets('app starts on the fakes and can navigate between placeholders', (tester) async {
+  testWidgets('app starts on the fakes and can go from Home to the Arena', (tester) async {
     final deps = AppDependencies(
       database: AppDatabase(databaseFactory: databaseFactoryFfi, path: inMemoryDatabasePath),
     );
@@ -16,9 +16,10 @@ void main() {
     await tester.pumpWidget(QuizArenaApp(providers: buildProviders(deps)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Home – built by Part 1'), findsOneWidget);
+    // Splash → Home, because the fake player is signed in.
+    expect(find.text('Hi, Tester!'), findsOneWidget);
 
-    await tester.tap(find.text('Arena'));
+    await tester.tap(find.byTooltip('Leaderboards'));
     await tester.pumpAndSettle();
 
     expect(find.text('Leaderboards & Profile'), findsOneWidget);
