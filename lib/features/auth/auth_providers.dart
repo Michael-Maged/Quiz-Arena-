@@ -5,10 +5,15 @@ import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
 import '../../core/fakes/fake_auth_repository.dart';
 import '../../core/fakes/fake_voice_service.dart';
+import '../../core/theme/theme_view_model.dart';
 
 /// Part 1's providers. Swap a fake for the real version here, in one line.
 /// Register Part 1's tables (players) on `deps.database` here too.
 List<SingleChildWidget> authProviders(AppDependencies deps) => [
+      // Reads the saved choice at once, so the first frame has the right theme.
+      ChangeNotifierProvider<ThemeViewModel>(
+        create: (_) => ThemeViewModel(preferences: deps.preferences),
+      ),
       Provider<AuthRepository>.value(value: FakeAuthRepository()),
       Provider<VoiceService>.value(value: FakeVoiceService()),
     ];
