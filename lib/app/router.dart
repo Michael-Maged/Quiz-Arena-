@@ -1,18 +1,19 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/arena/views/arena_screen.dart';
+import '../features/auth/views/splash_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
 
 /// All routes of the app. Each part swaps its placeholder for its real screen here
 /// (through a pull request, because this file is shared).
-GoRouter buildRouter({String initialLocation = Routes.home}) => GoRouter(
+GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
       initialLocation: initialLocation,
       routes: [
         // Part 1
         GoRoute(
           path: Routes.splash,
-          builder: (_, _) => const PlaceholderPage(title: 'Splash', owner: 'Part 1'),
+          builder: (_, _) => const SplashScreen(),
         ),
         GoRoute(
           path: Routes.login,
