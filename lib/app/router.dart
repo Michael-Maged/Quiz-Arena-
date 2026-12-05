@@ -1,31 +1,34 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/arena/views/arena_screen.dart';
+import '../features/auth/views/forgot_password_screen.dart';
+import '../features/auth/views/login_screen.dart';
+import '../features/auth/views/register_screen.dart';
+import '../features/auth/views/splash_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
 
 /// All routes of the app. Each part swaps its placeholder for its real screen here
 /// (through a pull request, because this file is shared).
-GoRouter buildRouter({String initialLocation = Routes.home}) => GoRouter(
+GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
       initialLocation: initialLocation,
       routes: [
         // Part 1
         GoRoute(
           path: Routes.splash,
-          builder: (_, _) => const PlaceholderPage(title: 'Splash', owner: 'Part 1'),
+          builder: (_, _) => const SplashScreen(),
         ),
         GoRoute(
           path: Routes.login,
-          builder: (_, _) => const PlaceholderPage(title: 'Login', owner: 'Part 1'),
+          builder: (_, _) => const LoginScreen(),
         ),
         GoRoute(
           path: Routes.register,
-          builder: (_, _) => const PlaceholderPage(title: 'Register', owner: 'Part 1'),
+          builder: (_, _) => const RegisterScreen(),
         ),
         GoRoute(
           path: Routes.forgotPassword,
-          builder: (_, _) =>
-              const PlaceholderPage(title: 'Forgot password', owner: 'Part 1'),
+          builder: (_, _) => const ForgotPasswordScreen(),
         ),
         GoRoute(
           path: Routes.home,

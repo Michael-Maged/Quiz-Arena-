@@ -13,7 +13,8 @@ class QuizArenaApp extends StatefulWidget {
   const QuizArenaApp({
     super.key,
     required this.providers,
-    this.initialLocation = Routes.home,
+    // The splash decides where to go: Home when signed in, Login otherwise.
+    this.initialLocation = Routes.splash,
   });
 
   final List<SingleChildWidget> providers;

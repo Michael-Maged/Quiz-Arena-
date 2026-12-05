@@ -11,6 +11,7 @@ import '../../core/theme/theme_view_model.dart';
 import 'data_sources/players_store.dart';
 import 'data_sources/players_tables.dart';
 import 'repositories/firebase_auth_repository.dart';
+import 'view_models/auth_view_model.dart';
 
 /// Part 1's providers. Swap a fake for the real version here, in one line.
 /// Register Part 1's tables (players) on `deps.database` here too.
@@ -37,6 +38,10 @@ List<SingleChildWidget> authProviders(AppDependencies deps) {
       dispose: (_, repository) {
         if (repository is FirebaseAuthRepository) repository.dispose();
       },
+    ),
+    // Above the router, so a screen's loading/error state survives rotation.
+    ChangeNotifierProvider<AuthViewModel>(
+      create: (context) => AuthViewModel(repository: context.read<AuthRepository>()),
     ),
     Provider<VoiceService>.value(value: FakeVoiceService()),
   ];
