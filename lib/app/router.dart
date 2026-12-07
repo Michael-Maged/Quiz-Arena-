@@ -6,6 +6,7 @@ import '../features/auth/views/login_screen.dart';
 import '../features/auth/views/register_screen.dart';
 import '../features/auth/views/splash_screen.dart';
 import '../features/home/views/home_screen.dart';
+import '../features/packs/views/pack_editor_screen.dart';
 import '../features/packs/views/question_packs_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
@@ -64,8 +65,9 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
           routes: [
             GoRoute(
               path: 'edit/:id',
-              builder: (_, _) =>
-                  const PlaceholderPage(title: 'Edit pack', owner: 'Part 5'),
+              builder: (_, state) => PackEditorScreen(
+                packId: state.pathParameters['id']!,
+              ),
             ),
           ],
         ),

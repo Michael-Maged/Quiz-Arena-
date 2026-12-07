@@ -50,7 +50,7 @@ class QuestionPacksScreen extends StatelessWidget {
             runSpacing: spacing.sm,
             children: [
               FilledButton.icon(
-                onPressed: () => _showComingSoon(context, 'Creating packs'),
+                onPressed: () => context.push('${Routes.packEdit}/new'),
                 icon: const Icon(Icons.add),
                 label: const Text('New pack'),
               ),

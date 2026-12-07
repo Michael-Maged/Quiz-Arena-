@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quiz_arena/app/router.dart';
 import 'package:quiz_arena/app/routes.dart';
 import 'package:quiz_arena/core/theme/app_theme.dart';
+import 'package:quiz_arena/features/packs/views/pack_editor_screen.dart';
 import 'package:quiz_arena/features/packs/views/question_packs_screen.dart';
 
 void main() {
@@ -42,5 +43,21 @@ void main() {
       find.text('Playing Space Explorer will be available in a later step.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('New pack opens the pack editor', (tester) async {
+    final router = buildRouter(initialLocation: Routes.packs);
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('New pack'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PackEditorScreen), findsOneWidget);
+    expect(find.text('New pack'), findsOneWidget);
   });
 }
