@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../app/routes.dart';
 import '../../../core/theme/spacing.dart';
+import '../../../core/voice/voice_command_button.dart';
 import '../view_models/home_view_model.dart';
 import 'home_cards.dart';
 
@@ -83,6 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Quiz Arena'),
         actions: [
+          const VoiceCommandButton(),
           IconButton(
             tooltip: 'Leaderboards',
             icon: const Icon(Icons.emoji_events_outlined),
