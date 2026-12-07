@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
+import '../../../core/voice/voice_command_button.dart';
 import '../../challenges/views/challenges_tab.dart';
 import '../../history/views/history_tab.dart';
 import '../../leaderboard/views/leaderboard_tab.dart';
@@ -18,6 +19,8 @@ import '../../profile/views/profile_tab.dart';
 ///
 /// The selected tab lives in this screen's state, so it survives rotation and the
 /// switch between the two layouts.
+///
+/// Both layouts have Part 1's [VoiceCommandButton] in the app bar.
 class ArenaScreen extends StatefulWidget {
   const ArenaScreen({super.key, this.initialTab = ArenaTab.leaderboard});
 
@@ -100,6 +103,7 @@ class _ArenaScreenState extends State<ArenaScreen> with SingleTickerProviderStat
         appBar: AppBar(
           leading: back,
           title: const Text('Leaderboards & Profile'),
+          actions: const [VoiceCommandButton()],
           bottom: TabBar(
             controller: _controller,
             isScrollable: true,
@@ -114,7 +118,11 @@ class _ArenaScreenState extends State<ArenaScreen> with SingleTickerProviderStat
     }
 
     return Scaffold(
-      appBar: AppBar(leading: back, title: const Text('Leaderboards & Profile')),
+      appBar: AppBar(
+        leading: back,
+        title: const Text('Leaderboards & Profile'),
+        actions: const [VoiceCommandButton()],
+      ),
       body: SafeArea(
         child: Row(
           children: [

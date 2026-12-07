@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:quiz_arena/app/routes.dart';
 import 'package:quiz_arena/core/fakes/fake_auth_repository.dart';
+import 'package:quiz_arena/core/fakes/fake_voice_service.dart';
 import 'package:quiz_arena/core/fakes/fake_match_history_repository.dart';
 import 'package:quiz_arena/core/theme/app_theme.dart';
 import 'package:quiz_arena/features/arena/views/arena_screen.dart';
@@ -15,6 +16,7 @@ import 'package:quiz_arena/features/leaderboard/view_models/leaderboard_view_mod
 import 'package:quiz_arena/features/leaderboard/views/leaderboard_tab.dart';
 import 'package:quiz_arena/core/contracts/contracts.dart';
 import 'package:quiz_arena/core/theme/theme_view_model.dart';
+import 'package:quiz_arena/core/voice/voice_command_button.dart';
 import 'package:quiz_arena/core/voice/voice_settings.dart';
 import 'package:quiz_arena/features/profile/repositories/profile_repository.dart';
 import 'package:quiz_arena/features/profile/view_models/profile_view_model.dart';
@@ -46,6 +48,7 @@ Future<GoRouter> _pumpArena(
   addTearDown(tester.view.reset);
 
   final auth = FakeAuthRepository();
+  final voiceSettings = VoiceSettings();
   final router = GoRouter(
     initialLocation: location,
     routes: [
@@ -60,6 +63,9 @@ Future<GoRouter> _pumpArena(
   await tester.pumpWidget(
     MultiProvider(
       providers: [
+        // Part 1's mic button in the app bar.
+        Provider<VoiceService>.value(value: FakeVoiceService()),
+        Provider<VoiceSettings>.value(value: voiceSettings),
         ChangeNotifierProvider(
           create: (_) => LeaderboardViewModel(
             repository: const EmptyLeaderboardRepository(),
@@ -78,7 +84,7 @@ Future<GoRouter> _pumpArena(
           create: (_) => ProfileViewModel(
             auth: auth,
             profile: _MemoryProfileRepository(),
-            voice: VoiceSettings(),
+            voice: voiceSettings,
           ),
         ),
       ],
@@ -179,6 +185,17 @@ void main() {
 
     expect(find.byType(HistoryTab), findsOneWidget);
   });
+
+  for (final (name, size) in [('phone', _phone), ('tablet', _tablet)]) {
+    testWidgets('the mic button is in the app bar ($name)', (tester) async {
+      await _pumpArena(tester, size: size);
+
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.byType(VoiceCommandButton)),
+        findsOneWidget,
+      );
+    });
+  }
 
   testWidgets('the home button leaves the arena', (tester) async {
     await _pumpArena(tester);
