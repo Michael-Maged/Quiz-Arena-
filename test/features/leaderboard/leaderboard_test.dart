@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:quiz_arena/core/contracts/contracts.dart';
 import 'package:quiz_arena/core/fakes/fake_auth_repository.dart';
 import 'package:quiz_arena/core/theme/app_theme.dart';
+import 'package:quiz_arena/core/theme/medal_colors.dart';
 import 'package:quiz_arena/features/leaderboard/data_sources/firestore_leaderboard.dart';
 import 'package:quiz_arena/features/leaderboard/repositories/leaderboard_repository.dart';
 import 'package:quiz_arena/features/leaderboard/view_models/leaderboard_view_model.dart';
@@ -173,6 +174,18 @@ void main() {
     });
   });
 
+  group('MedalColors', () {
+    test('gold, silver and bronze for ranks 1 to 3, nothing after', () {
+      const m = MedalColors.light;
+      expect([for (var r = 1; r <= 4; r++) m.forRank(r)], [m.gold, m.silver, m.bronze, null]);
+    });
+
+    test('both app themes carry their own medal colours', () {
+      expect(AppTheme.light.extension<MedalColors>(), MedalColors.light);
+      expect(AppTheme.dark.extension<MedalColors>(), MedalColors.dark);
+    });
+  });
+
   group('LeaderboardTab', () {
     Future<LeaderboardViewModel> pumpTab(WidgetTester tester, ThemeData theme, LeaderboardRepository repo) async {
       final vm = _vm(repo);
@@ -194,6 +207,31 @@ void main() {
         expect(find.text('Tester (you)'), findsOneWidget);
         final mine = tester.widget<ListTile>(find.byKey(const ValueKey('leaderboard-row-$_me')));
         expect(mine.tileColor, theme.colorScheme.primaryContainer);
+      });
+    }
+
+    for (final (name, theme) in [('light', AppTheme.light), ('dark', AppTheme.dark)]) {
+      testWidgets('the top three get the theme\'s medal colours ($name theme)', (tester) async {
+        await pumpTab(
+          tester,
+          theme,
+          _MemoryLeaderboard(
+            global: [_entry('a', 900), _entry('b', 800), _entry('c', 700), _entry('d', 600)],
+          ),
+        );
+
+        final medals = theme.extension<MedalColors>()!;
+        Color? avatarOf(String uid) => tester
+            .widget<CircleAvatar>(find.descendant(
+              of: find.byKey(ValueKey('leaderboard-row-$uid')),
+              matching: find.byType(CircleAvatar),
+            ))
+            .backgroundColor;
+
+        expect(avatarOf('a'), medals.gold);
+        expect(avatarOf('b'), medals.silver);
+        expect(avatarOf('c'), medals.bronze);
+        expect(avatarOf('d'), theme.colorScheme.surfaceContainerHighest);
       });
     }
 
