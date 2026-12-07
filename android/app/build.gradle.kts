@@ -9,7 +9,9 @@ plugins {
 
 android {
     namespace = "com.michaelmaged.quiz_arena"
-    compileSdk = flutter.compileSdkVersion
+    // 37 instead of Flutter's default (36): flutter_local_notifications needs it.
+    // Compiling against a newer SDK still runs on older phones (minSdk below).
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
