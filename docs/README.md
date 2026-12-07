@@ -5,6 +5,7 @@ This folder has one plan per part of the project. Read the **shared setup** firs
 | File | What it is |
 |------|-----------|
 | [shared-setup.md](shared-setup.md) | What the **whole team** does together before splitting up. |
+| [milestone-1.md](milestone-1.md) | Steps left to finish Milestone 1, per part, plus the work that belongs to no part. |
 | [part-1-auth-profile-theme-voice.md](part-1-auth-profile-theme-voice.md) | Part 1 – Splash, login, Home, profile, light/dark themes, voice. |
 | [part-2-networking-and-questions.md](part-2-networking-and-questions.md) | Part 2 – Dio client, interceptors, Open Trivia DB, question cache, Game Setup. |
 | [part-3-game-engine.md](part-3-game-engine.md) | Part 3 – Question screen, timer, scoring, lifelines, pass-and-play, results. |
