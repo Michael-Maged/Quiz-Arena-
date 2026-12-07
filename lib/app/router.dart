@@ -5,6 +5,8 @@ import '../features/auth/views/forgot_password_screen.dart';
 import '../features/auth/views/login_screen.dart';
 import '../features/auth/views/register_screen.dart';
 import '../features/auth/views/splash_screen.dart';
+import '../features/challenges/views/challenge_detail_screen.dart';
+import '../features/challenges/views/new_challenge_screen.dart';
 import '../features/home/views/home_screen.dart';
 import '../features/packs/views/pack_editor_screen.dart';
 import '../features/packs/views/question_packs_screen.dart';
@@ -73,12 +75,17 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
         ),
         GoRoute(
           path: Routes.challengeNew,
-          builder: (_, _) =>
-              const PlaceholderPage(title: 'New challenge', owner: 'Part 5'),
+          builder: (_, _) => const NewChallengeScreen(),
         ),
         GoRoute(
           path: '${Routes.challenge}/:id',
-          builder: (_, _) => const PlaceholderPage(title: 'Challenge', owner: 'Part 5'),
+          builder: (_, state) {
+            final extra = state.extra;
+            return ChallengeDetailScreen(
+              challengeId: state.pathParameters['id']!,
+              preview: extra is ChallengePreview ? extra : null,
+            );
+          },
         ),
       ],
     );
