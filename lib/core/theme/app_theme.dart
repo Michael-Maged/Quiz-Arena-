@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'medal_colors.dart';
 import 'spacing.dart';
 
 /// Light and dark Material 3 themes. Owner: Part 1.
@@ -30,7 +31,10 @@ abstract final class AppTheme {
       colorScheme: scheme,
       textTheme: text,
       scaffoldBackgroundColor: scheme.surface,
-      extensions: const [spacing],
+      extensions: [
+        spacing,
+        brightness == Brightness.dark ? MedalColors.dark : MedalColors.light,
+      ],
       appBarTheme: AppBarTheme(
         centerTitle: true,
         backgroundColor: scheme.surface,

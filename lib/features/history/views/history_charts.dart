@@ -103,7 +103,7 @@ class CategoryAccuracyChart extends StatelessWidget {
               getTooltipItem: (group, _, rod, _) => BarTooltipItem(
                 '${shown[group.x].categoryName}\n'
                 '${shown[group.x].correct}/${shown[group.x].total} correct',
-                TextStyle(color: scheme.onInverseSurface),
+                Theme.of(context).textTheme.labelMedium!.copyWith(color: scheme.onInverseSurface),
               ),
             ),
           ),
@@ -174,7 +174,7 @@ class AccuracyTrendChart extends StatelessWidget {
                 for (final s in spots)
                   LineTooltipItem(
                     '${s.y.round()}%',
-                    TextStyle(color: scheme.onInverseSurface),
+                    Theme.of(context).textTheme.labelMedium!.copyWith(color: scheme.onInverseSurface),
                   ),
               ],
             ),

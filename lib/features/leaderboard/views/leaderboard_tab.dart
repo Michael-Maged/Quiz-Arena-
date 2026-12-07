@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/medal_colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../repositories/leaderboard_repository.dart';
 import '../view_models/leaderboard_view_model.dart';
@@ -113,12 +114,8 @@ class _EntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final medal = switch (row.rank) {
-      1 => const Color(0xFFFFC107),
-      2 => const Color(0xFF9E9E9E),
-      3 => const Color(0xFFCD7F32),
-      _ => null,
-    };
+    final medals = context.medals;
+    final medal = medals.forRank(row.rank);
 
     return Semantics(
       label: '${row.isMe ? 'You, ' : ''}rank ${row.rank}, ${row.entry.nickname}, '
@@ -130,14 +127,17 @@ class _EntryTile extends StatelessWidget {
         textColor: row.isMe ? scheme.onPrimaryContainer : null,
         leading: CircleAvatar(
           backgroundColor: medal ?? scheme.surfaceContainerHighest,
-          foregroundColor: medal != null ? Colors.black87 : scheme.onSurfaceVariant,
+          foregroundColor: medal != null ? medals.onMedal : scheme.onSurfaceVariant,
           child: Text('${row.rank}', style: text.labelLarge?.copyWith(color: null)),
         ),
         title: Text(
           row.isMe ? '${row.entry.nickname} (you)' : row.entry.nickname,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: row.isMe ? const TextStyle(fontWeight: FontWeight.bold) : null,
+          // Your own row: the theme's bolder title style.
+          style: row.isMe
+              ? text.titleMedium?.copyWith(color: scheme.onPrimaryContainer)
+              : null,
         ),
         trailing: Text(
           '${row.entry.score}',
