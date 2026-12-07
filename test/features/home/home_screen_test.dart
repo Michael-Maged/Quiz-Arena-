@@ -7,7 +7,10 @@ import 'package:quiz_arena/core/contracts/contracts.dart';
 import 'package:quiz_arena/core/fakes/fake_auth_repository.dart';
 import 'package:quiz_arena/core/fakes/fake_notification_service.dart';
 import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
+import 'package:quiz_arena/core/fakes/fake_voice_service.dart';
 import 'package:quiz_arena/core/theme/app_theme.dart';
+import 'package:quiz_arena/core/voice/voice_command_button.dart';
+import 'package:quiz_arena/core/voice/voice_settings.dart';
 import 'package:quiz_arena/features/home/repositories/daily_challenge_repository.dart';
 import 'package:quiz_arena/features/home/view_models/home_view_model.dart';
 import 'package:quiz_arena/features/home/views/home_cards.dart';
@@ -38,6 +41,7 @@ Future<void> _pump(
   PlayerProfile player = FakeAuthRepository.defaultPlayer,
   Size size = _phone,
   ThemeData? theme,
+  VoiceService? voice,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -81,8 +85,13 @@ Future<void> _pump(
   addTearDown(router.dispose);
 
   await tester.pumpWidget(
-    ChangeNotifierProvider<HomeViewModel>.value(
-      value: vm,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<HomeViewModel>.value(value: vm),
+        // For the mic button in the app bar.
+        Provider<VoiceService>.value(value: voice ?? FakeVoiceService()),
+        Provider<VoiceSettings>.value(value: VoiceSettings()),
+      ],
       child: MaterialApp.router(theme: theme ?? AppTheme.light, routerConfig: router),
     ),
   );
@@ -195,6 +204,25 @@ void main() {
       await tester.pumpAndSettle();
       await _tap(tester, find.byTooltip('Profile & settings'));
       expect(find.text('ARENA profile'), findsOneWidget);
+    });
+  });
+
+  group('voice', () {
+    testWidgets('the mic button is in the app bar', (tester) async {
+      await _pump(tester);
+
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.byType(VoiceCommandButton)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('saying "open the leaderboard please" opens it', (tester) async {
+      await _pump(tester, voice: FakeVoiceService()..nextHeard = 'open the leaderboard please');
+
+      await _tap(tester, find.byTooltip('Voice command'));
+
+      expect(find.text('ARENA leaderboard'), findsOneWidget);
     });
   });
 
