@@ -7,6 +7,7 @@ import 'package:quiz_arena/core/fakes/fake_auth_repository.dart';
 import 'package:quiz_arena/core/fakes/fake_match_history_repository.dart';
 import 'package:quiz_arena/core/theme/app_theme.dart';
 import 'package:quiz_arena/features/arena/views/arena_screen.dart';
+import 'package:quiz_arena/features/challenges/views/challenges_tab.dart';
 import 'package:quiz_arena/features/history/view_models/history_view_model.dart';
 import 'package:quiz_arena/features/history/views/history_tab.dart';
 import 'package:quiz_arena/features/leaderboard/repositories/leaderboard_repository.dart';
@@ -98,7 +99,7 @@ void main() {
 
   for (final (tab, finder) in [
     ('history', find.byType(HistoryTab)),
-    ('challenges', find.text('Challenges – built by Part 5')),
+    ('challenges', find.byType(ChallengesTab)),
     ('profile', find.byType(ProfileTab)),
   ]) {
     testWidgets('?tab=$tab opens that tab', (tester) async {
@@ -124,6 +125,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(HistoryTab), findsOneWidget);
+  });
+
+  testWidgets('Challenges tab shows received and sent challenge details', (tester) async {
+    await _pumpArena(tester, location: '${Routes.arena}?tab=challenges');
+
+    expect(find.text('Maya challenged you'), findsOneWidget);
+    expect(find.text('Score to beat: 8'), findsOneWidget);
+    expect(find.text('Play'), findsWidgets);
+
+    await tester.tap(find.text('Sent'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Waiting for Lina to play'), findsOneWidget);
+    expect(find.text('You: 7  ·  Adam: 5  ·  You won'), findsOneWidget);
   });
 
   for (final (name, theme) in [('light', AppTheme.light), ('dark', AppTheme.dark)]) {
