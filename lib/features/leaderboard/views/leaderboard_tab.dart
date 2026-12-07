@@ -116,6 +116,7 @@ class _EntryTile extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final medals = context.medals;
     final medal = medals.forRank(row.rank);
+    final onAvatar = medal != null ? medals.onMedal : scheme.onSurfaceVariant;
 
     return Semantics(
       label: '${row.isMe ? 'You, ' : ''}rank ${row.rank}, ${row.entry.nickname}, '
@@ -127,8 +128,10 @@ class _EntryTile extends StatelessWidget {
         textColor: row.isMe ? scheme.onPrimaryContainer : null,
         leading: CircleAvatar(
           backgroundColor: medal ?? scheme.surfaceContainerHighest,
-          foregroundColor: medal != null ? medals.onMedal : scheme.onSurfaceVariant,
-          child: Text('${row.rank}', style: text.labelLarge?.copyWith(color: null)),
+          foregroundColor: onAvatar,
+          // The colour must be set here: labelLarge has its own colour, which would
+          // win over foregroundColor (light text on a gold medal in the dark theme).
+          child: Text('${row.rank}', style: text.labelLarge?.copyWith(color: onAvatar)),
         ),
         title: Text(
           row.isMe ? '${row.entry.nickname} (you)' : row.entry.nickname,

@@ -17,7 +17,7 @@ Status checked on 8 December 2026, on `main` after PR #19.
 **What is still missing:**
 
 - Game Setup (Part 2), Question and Results (Part 3).
-- The mic button on the Setup, Question and Arena screens.
+- The mic button on the Setup and Question screens (Arena has it now).
 - The report and the `MS1` tag.
 
 ---
@@ -70,7 +70,7 @@ the only `PlaceholderPage` routes left in `lib/app/router.dart`.
 | Light and dark Material 3 themes, saved and restored | ✅ Done (Part 1, PR #10) |
 | No hard-coded colours or text styles in widgets | ✅ Clean: `Colors.`, `Color(0x`, `TextStyle(` and `fontSize:` appear only in `lib/core/theme/` (checked 8 Dec) |
 | Phone + tablet layouts, rotation keeps state | ✅ On the finished screens; still needed on Setup, Question and Results |
-| Voice commands on the main screens | ⚠️ `VoiceCommandButton` exists (PR #17) and is on Home; still missing on Arena, Setup and Question |
+| Voice commands on the main screens | ⚠️ `VoiceCommandButton` exists (PR #17) and is on Home and Arena; still missing on Setup and Question (they don't exist yet) |
 | Screenshots | ⚠️ Taken for every finished screen (32 files, see below); Setup, Question and Results still to do |
 | Report PDF (code, screenshots, components) | ❌ Not started |
 | Git tag `MS1` | ❌ No tags yet |
@@ -89,11 +89,11 @@ the only `PlaceholderPage` routes left in `lib/app/router.dart`.
 | Phone, dark | home, the 4 Arena tabs, setup placeholder |
 | Tablet, light | splash, login, register, forgot password, home, the 4 Arena tabs, log-out dialog |
 | Tablet, dark | home, the 4 Arena tabs, home in landscape |
+| All four sets | leaderboard with medals (`*-05b-…-sample-data.png`), rendered with sample players |
 
 - **Still missing from the screenshots:**
   - Splash and the auth screens in **dark**. The theme can only be changed while signed in, so pick Dark before logging out.
   - The **Packs**, **pack editor**, **New challenge** and **Challenge detail** screens.
-  - The **Leaderboard with medals**. It needs scores in Firestore; today it shows "No scores yet".
   - Setup, Question and Results, once they exist.
 
 ---
@@ -151,13 +151,17 @@ Each step is done on its own branch with its own pull request, like before.
 - [x] **Fix the theme breach** in the Leaderboard tab. The medal colours now live in the
       `MedalColors` theme extension (`lib/core/theme/medal_colors.dart`), with light and dark
       versions (PR #16).
-- [ ] Place `VoiceCommandButton` in the Arena app bar (it exists now, PR #17).
+- [x] Place `VoiceCommandButton` in the Arena app bar, on phone and tablet.
 - [x] Screenshots of the Arena screen (all 4 tabs): light + dark,
       phone (`TabBar`) + tablet (`NavigationRail`).
-- [ ] A Leaderboard screenshot with scores, so the gold/silver/bronze medals show
-      (needs a few finished games or test entries in Firestore).
-- [ ] List the components used (for example `TabBar`, `TabBarView`, `NavigationRail`,
-      `SegmentedButton`, `ListTile`, `Chip`, `BarChart`, `LineChart`).
+- [x] Leaderboard screenshots with medals (`*-05b-leaderboard-medals-sample-data.png`).
+      They are rendered with sample players, because Firestore has no scores yet; replace them
+      with real-app shots once games can be played.
+- [x] Fixed: the rank numbers on the medals were unreadable in the dark theme.
+- [x] Components, layouts and Dart files for the report: `docs/part-4-ms1-report.md`.
+
+Part 4 has nothing left for Milestone 1. Its remaining work (integration test, real history)
+waits on Part 3's game screens and belongs to Milestone 2.
 
 ### Part 5 – Challenges, Packs and Notifications
 
@@ -200,7 +204,7 @@ does them. A suggested owner is given for each, but it is only a suggestion.
 3. In parallel:
    - **Part 2: Game Setup** (with `VoiceCommandButton` in its app bar). ← biggest gap
    - **Part 3: Question and Results & Review** (with `VoiceCommandButton` on Question). ← biggest gap
-   - Part 4: `VoiceCommandButton` in the Arena app bar; a Leaderboard screenshot with medals.
+   - ~~Part 4: `VoiceCommandButton` in the Arena app bar; a Leaderboard screenshot with medals~~ (done).
    - Part 5: the remaining screenshots; check rotation in the pack editor.
      (~~Challenges tab, Question Packs, pack editor, challenge screens~~ done, PRs #18, #19.)
    - Part 1: dark screenshots of Splash and the auth screens.

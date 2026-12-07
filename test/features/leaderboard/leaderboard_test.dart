@@ -1,4 +1,5 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -232,6 +233,12 @@ void main() {
         expect(avatarOf('b'), medals.silver);
         expect(avatarOf('c'), medals.bronze);
         expect(avatarOf('d'), theme.colorScheme.surfaceContainerHighest);
+
+        // The rank number is readable on the medal: it uses onMedal, not the
+        // text theme's own colour (which is light in the dark theme).
+        Color? rankColour(String rank) => tester.renderObject<RenderParagraph>(find.text(rank)).text.style?.color;
+        expect(rankColour('1'), medals.onMedal);
+        expect(rankColour('4'), theme.colorScheme.onSurfaceVariant);
       });
     }
 
