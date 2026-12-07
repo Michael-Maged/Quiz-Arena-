@@ -3,31 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
 import '../../../core/theme/spacing.dart';
+import '../question_pack_samples.dart';
 
 class QuestionPacksScreen extends StatelessWidget {
   const QuestionPacksScreen({super.key});
-
-  static const _myPacks = [
-    _QuestionPack(
-      id: 'space-explorer',
-      title: 'Space Explorer',
-      questionCount: 12,
-    ),
-    _QuestionPack(
-      id: 'world-capitals',
-      title: 'World Capitals',
-      questionCount: 8,
-    ),
-  ];
-
-  static const _importedPacks = [
-    _QuestionPack(
-      id: 'ancient-civilizations',
-      title: 'Ancient Civilizations',
-      questionCount: 15,
-    ),
-    _QuestionPack(id: 'science-mix', title: 'Science Mix', questionCount: 10),
-  ];
 
   void _showComingSoon(BuildContext context, String feature) {
     ScaffoldMessenger.of(context)
@@ -65,7 +44,7 @@ class QuestionPacksScreen extends StatelessWidget {
           SizedBox(height: spacing.lg),
           _PackSection(
             title: 'My packs',
-            packs: _myPacks,
+            packs: QuestionPackSamples.myPacks,
             onPlay: (pack) => _showComingSoon(context, 'Playing ${pack.title}'),
             onEdit: (pack) => context.push('${Routes.packEdit}/${pack.id}'),
             onShare: (pack) =>
@@ -74,7 +53,7 @@ class QuestionPacksScreen extends StatelessWidget {
           SizedBox(height: spacing.lg),
           _PackSection(
             title: 'Imported packs',
-            packs: _importedPacks,
+            packs: QuestionPackSamples.importedPacks,
             onPlay: (pack) => _showComingSoon(context, 'Playing ${pack.title}'),
             onEdit: (pack) => context.push('${Routes.packEdit}/${pack.id}'),
             onShare: (pack) =>
@@ -84,18 +63,6 @@ class QuestionPacksScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _QuestionPack {
-  const _QuestionPack({
-    required this.id,
-    required this.title,
-    required this.questionCount,
-  });
-
-  final String id;
-  final String title;
-  final int questionCount;
 }
 
 class _PackSection extends StatelessWidget {
@@ -108,10 +75,10 @@ class _PackSection extends StatelessWidget {
   });
 
   final String title;
-  final List<_QuestionPack> packs;
-  final ValueChanged<_QuestionPack> onPlay;
-  final ValueChanged<_QuestionPack> onEdit;
-  final ValueChanged<_QuestionPack> onShare;
+  final List<QuestionPackSummary> packs;
+  final ValueChanged<QuestionPackSummary> onPlay;
+  final ValueChanged<QuestionPackSummary> onEdit;
+  final ValueChanged<QuestionPackSummary> onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +113,7 @@ class _PackCard extends StatelessWidget {
     required this.onShare,
   });
 
-  final _QuestionPack pack;
+  final QuestionPackSummary pack;
   final VoidCallback onPlay;
   final VoidCallback onEdit;
   final VoidCallback onShare;
