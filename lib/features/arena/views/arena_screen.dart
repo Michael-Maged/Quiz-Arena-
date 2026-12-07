@@ -2,7 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/routes.dart';
-import '../../../core/theme/spacing.dart';
+import '../../challenges/views/challenges_tab.dart';
 import '../../history/views/history_tab.dart';
 import '../../leaderboard/views/leaderboard_tab.dart';
 import '../../profile/views/profile_tab.dart';
@@ -75,12 +75,7 @@ class _ArenaScreenState extends State<ArenaScreen> with SingleTickerProviderStat
   Widget _tabBody(ArenaTab tab) => switch (tab) {
         ArenaTab.leaderboard => const LeaderboardTab(),
         ArenaTab.history => const HistoryTab(),
-        // Part 5 swaps in its challenges widget here.
-        ArenaTab.challenges => const _ComingSoon(
-            icon: Icons.sports_kabaddi_outlined,
-            title: 'Challenges',
-            owner: 'Part 5',
-          ),
+        ArenaTab.challenges => const ChallengesTab(),
         ArenaTab.profile => const ProfileTab(), // Part 1
       };
 
@@ -138,33 +133,6 @@ class _ArenaScreenState extends State<ArenaScreen> with SingleTickerProviderStat
             ),
             const VerticalDivider(width: 1),
             Expanded(child: views),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Stand-in for a tab another part hasn't built yet.
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon({required this.icon, required this.title, required this.owner});
-
-  final IconData icon;
-  final String title;
-  final String owner;
-
-  @override
-  Widget build(BuildContext context) {
-    final spacing = context.spacing;
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(spacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
-            SizedBox(height: spacing.md),
-            Text('$title – built by $owner', textAlign: TextAlign.center),
           ],
         ),
       ),
