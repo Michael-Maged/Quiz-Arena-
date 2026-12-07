@@ -6,6 +6,7 @@ import '../features/auth/views/login_screen.dart';
 import '../features/auth/views/register_screen.dart';
 import '../features/auth/views/splash_screen.dart';
 import '../features/home/views/home_screen.dart';
+import '../features/packs/views/question_packs_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
 
@@ -59,8 +60,7 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
         // Part 5
         GoRoute(
           path: Routes.packs,
-          builder: (_, _) =>
-              const PlaceholderPage(title: 'Question Packs', owner: 'Part 5'),
+          builder: (_, _) => const QuestionPacksScreen(),
           routes: [
             GoRoute(
               path: 'edit/:id',
