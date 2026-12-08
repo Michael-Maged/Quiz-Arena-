@@ -15,7 +15,6 @@ import '../features/packs/views/pack_editor_screen.dart';
 import '../features/packs/views/question_packs_screen.dart';
 import '../features/results/views/results_screen.dart';
 import '../features/setup/views/setup_screen.dart';
-import 'placeholder_page.dart';
 import 'routes.dart';
 
 /// All routes of the app. Each part swaps its placeholder for its real screen here
