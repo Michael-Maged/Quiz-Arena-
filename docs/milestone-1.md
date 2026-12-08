@@ -174,9 +174,9 @@ waits on Part 3's game screens and belongs to Milestone 2.
 - [ ] Check that rotation keeps the text typed in the editor (turn the device mid-edit).
 - [x] Widget tests: `question_packs_screen_test`, `pack_editor_screen_test`,
       `challenge_screens_test`.
-- [ ] Screenshots of Packs, pack editor, New challenge and Challenge detail
+- [x] Screenshots of Packs, pack editor, New challenge and Challenge detail
       (light + dark, phone + tablet). The Challenges tab is already done.
-- [ ] The list of components.
+- [x] The list of components (in the Word report, section 4).
 
 ---
 
