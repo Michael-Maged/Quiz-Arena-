@@ -13,11 +13,12 @@ Status checked on 8 December 2026, on `main` after PR #19.
   - New challenge and Challenge detail screens;
   - tablet layout for the packs.
 - Screenshots of every finished screen taken on the emulator (see section 2).
+- Part 3 (branch `p3/milestone-1`): Question, Pass the phone and Results & Review screens, with
+  the game engine behind them (scoring, lifelines, state machine, deadline timer), widget tests,
+  screenshots and the report section (`docs/part-3-ms1-report.md`).
 
 **What is still missing:**
 
-- Question and Results (Part 3).
-- The mic button on the Question screen (Home, Setup and Arena have it).
 - The report and the `MS1` tag.
 
 ---
@@ -53,8 +54,8 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 | 1 | Splash & Authentication (logo, login, register, forgot password, guest) | Part 1 | ✅ Done |
 | 2 | Home (daily challenge, streak, 4 game modes, mic button) | Part 1 | ✅ Done (PR #17 added the mic) |
 | 3 | Game Setup | Part 2 | ✅ Done (phone + tablet layouts, rotation tested) |
-| 4 | Question | Part 3 | ❌ Placeholder |
-| 5 | Results & Review | Part 3 | ❌ Placeholder |
+| 4 | Question (+ Pass the phone) | Part 3 | ✅ Done (`p3/milestone-1`) |
+| 5 | Results & Review | Part 3 | ✅ Done (`p3/milestone-1`) |
 | 6 | Arena – Leaderboard tab | Part 4 | ✅ Done (medal colours fixed in PR #16) |
 | 6 | Arena – History & Stats tab | Part 4 | ✅ Done |
 | 6 | Arena – Challenges tab (sent and received) | Part 5 | ✅ Done (PR #18) |
@@ -62,16 +63,15 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 | 7 | Question Packs (list + editor) | Part 5 | ✅ Done (PRs #18, #19) |
 | – | New challenge, Challenge detail | Part 5 | ✅ Done (PR #18) |
 
-**8 of the 10 screens are done.** The two missing ones (Question, Results) are
-the only `PlaceholderPage` routes left in `lib/app/router.dart`.
+**All 10 screens are done.** No route uses `PlaceholderPage` any more, so it was deleted.
 
 | Rule | Status |
 |------|--------|
 | Light and dark Material 3 themes, saved and restored | ✅ Done (Part 1, PR #10) |
-| No hard-coded colours or text styles in widgets | ✅ Clean: `Colors.`, `Color(0x`, `TextStyle(` and `fontSize:` appear only in `lib/core/theme/` (checked 8 Dec) |
-| Phone + tablet layouts, rotation keeps state | ✅ On the finished screens (Setup included); still needed on Question and Results |
-| Voice commands on the main screens | ⚠️ `VoiceCommandButton` exists (PR #17) and is on Home, Setup and Arena; still missing on Question (it doesn't exist yet) |
-| Screenshots | ✅ Every finished screen, phone + tablet, light + dark (72 files, see below); Question and Results still to do |
+| No hard-coded colours or text styles in widgets | ✅ Clean: `Colors.`, `Color(0x`, `TextStyle(` and `fontSize:` appear only in `lib/core/theme/` (checked again 8 Dec, after Parts 2 and 3) |
+| Phone + tablet layouts, rotation keeps state | ✅ On every screen |
+| Voice commands on the main screens | ✅ `VoiceCommandButton` (PR #17) is on Home, Setup and Arena; Question has a mic that answers by voice, plus "read aloud" |
+| Screenshots | ✅ Every screen, phone + tablet, light + dark (100 files, see below) |
 | Report PDF (code, screenshots, components) | ⚠️ Word draft in `docs/report/Quiz-Arena-MS1-Report.docx`: screenshots, components per layout and the Dart layout code. Still to add: names and IDs, then convert to PDF |
 | Git tag `MS1` | ❌ No tags yet |
 
@@ -96,7 +96,9 @@ the only `PlaceholderPage` routes left in `lib/app/router.dart`.
   - Dark splash, login and forgot password, and tablet dark register: a guest cannot get back to the auth screens.
   - Leaderboard with medals: rendered with sample players, because the live board had no scores.
 - **Tablet landscape:** home (dark) and Game Setup (light and dark).
-- **Still missing from the screenshots:** Question and Results, once they exist.
+- **Part 3's screens** (`14` Question, `14b` after 50/50, `14c` answered, `15` Pass the phone,
+  `16` Results, `16b` pass-and-play ranking, and `*-landscape-*-14-question`) are also rendered from
+  the widgets, at the emulator's pixel sizes, because the running timer can't be frozen on a device.
 
 ---
 
@@ -109,8 +111,9 @@ Each step is done on its own branch with its own pull request, like before.
 - [x] **Mic button widget**: `VoiceCommandButton` in `lib/core/voice/` (PR #17).
 - [x] Put the mic button on **Home** (PR #17).
 - [ ] Tell the other owners to add it to their main screens' app bar:
-      `actions: const [VoiceCommandButton()]`. Screens: Game Setup (Part 2), Question (Part 3),
-      Arena (Part 4).
+      `actions: const [VoiceCommandButton()]`. Screens: Game Setup (Part 2, done), Arena (Part 4, done).
+      Question (Part 3) has its own mic that answers the question instead, so a voice command
+      can't leave a match by surprise.
 - [x] Screenshots of Splash, Login, Register, Forgot password, Home and the Profile tab
       (light; Home and Profile also dark; phone + tablet).
 - [x] Dark screenshots of Splash, Login, Register and Forgot password.
@@ -136,19 +139,26 @@ Each step is done on its own branch with its own pull request, like before.
 
 ### Part 3 – Game Engine
 
-- [ ] **Question screen** (`lib/features/game/views/`), replacing the placeholder:
+- [x] **Question screen** (`lib/features/game/views/`), replacing the placeholder:
   - question number (3 / 10), the question, **4 answer options**,
   - countdown timer, current score and streak,
   - lifeline buttons **50/50** and **Skip**,
   - mic button and "read aloud" button.
-- [ ] **Answer options in 1 column on phones, a 2×2 grid on tablets or in landscape.**
-- [ ] **Rotation must not lose the game state or the timer**: keep the time left in the
+- [x] **Answer options in 1 column on phones, a 2×2 grid on tablets or in landscape.**
+- [x] **Rotation must not lose the game state or the timer**: keep the time left in the
       view-model (or as an end time), never as a counter inside the widget.
-- [ ] **Results & Review screen**, replacing the placeholder: final score, each answer with
-      the correct one, time taken.
-- [ ] Only theme colours (correct/wrong colours too: use the colour scheme or a theme extension).
-- [ ] Widget tests for both layouts.
-- [ ] Screenshots (light + dark, phone + tablet) and the list of components.
+      (`GameViewModel` keeps the deadline and is created at the `/game` route.)
+- [x] **Results & Review screen**, replacing the placeholder: final score, each answer with
+      the correct one, time taken. (Plus the pass-and-play ranking.)
+- [x] Only theme colours (correct/wrong colours too: use the colour scheme or a theme extension).
+      (`AnswerColors` theme extension in `lib/core/theme/answer_colors.dart`.)
+- [x] Widget tests for both layouts.
+- [x] Screenshots (light + dark, phone + tablet) and the list of components
+      (`docs/part-3-ms1-report.md`).
+
+Also done: the Pass the phone view, the scoring, 50/50 and Skip, the state machine and
+"Leave the game?". Part 3 has nothing left for Milestone 1. Saving matches in SQLite and sending
+scores and challenge results belong to Milestone 2.
 
 ### Part 4 – Database, Sync and Leaderboards
 
@@ -207,14 +217,14 @@ does them. A suggested owner is given for each, but it is only a suggestion.
 2. ~~Part 1: the mic button widget~~ (done, PR #17).
 3. In parallel:
    - ~~Part 2: Game Setup (with `VoiceCommandButton` in its app bar)~~ (done, with screenshots).
-   - **Part 3: Question and Results & Review** (with `VoiceCommandButton` on Question). ← biggest gap
+   - ~~Part 3: Question and Results & Review (with a mic on Question)~~ (done, `p3/milestone-1`).
    - ~~Part 4: `VoiceCommandButton` in the Arena app bar; a Leaderboard screenshot with medals~~ (done).
    - Part 5: the remaining screenshots; check rotation in the pack editor.
      (~~Challenges tab, Question Packs, pack editor, challenge screens~~ done, PRs #18, #19.)
    - Part 1: dark screenshots of Splash and the auth screens.
 4. Every part: merge into `main` through a PR, then take screenshots and list the components.
 5. One person: check the whole app again for hard-coded colours and text styles
-   (clean on 8 Dec; re-check after Parts 2 and 3 merge).
+   (clean on 8 Dec, also after Part 3; re-check after Part 2 merges).
 6. Part 1: put the Word file together → PDF.
 7. Part 1: create the `MS1` tag on `main` and push it:
    ```
@@ -225,9 +235,9 @@ does them. A suggested owner is given for each, but it is only a suggestion.
 
 Before tagging, check:
 
-- [ ] No `PlaceholderPage` or `_ComingSoon` is left in the app.
+- [x] No `PlaceholderPage` or `_ComingSoon` is left in the app.
 - [ ] Every screen has a phone and a tablet/landscape layout, and rotating keeps its state.
 - [ ] Every screen looks right in both light and dark themes.
-- [ ] A mic button is on the main screens (Home, Setup, Question, Arena).
+- [x] A mic button is on the main screens (Home, Setup, Question, Arena).
 - [ ] `flutter analyze` shows no issues and `flutter test` passes.
 - [ ] The PDF has the code, screenshots of every page and the components of each layout.

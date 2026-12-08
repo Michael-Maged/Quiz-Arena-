@@ -1,0 +1,439 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:quiz_arena/core/contracts/contracts.dart';
+import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
+import 'package:quiz_arena/features/game/logic/game_state.dart';
+import 'package:quiz_arena/features/game/logic/lifelines.dart';
+import 'package:quiz_arena/features/game/view_models/game_view_model.dart';
+
+/// A clock the test moves by hand.
+class _Clock {
+  DateTime now = DateTime(2026, 12, 8, 10);
+
+  void advance(Duration by) => now = now.add(by);
+}
+
+/// Counts the calls, and can fail the first one.
+class _Trivia extends FakeTriviaRepository {
+  int calls = 0;
+  bool failNext = false;
+
+  @override
+  Future<List<Question>> getQuestions({
+    int? categoryId,
+    Difficulty? difficulty,
+    required int count,
+  }) {
+    calls++;
+    if (failNext) {
+      failNext = false;
+      throw Exception('offline');
+    }
+    return super.getQuestions(categoryId: categoryId, difficulty: difficulty, count: count);
+  }
+}
+
+List<Question> _questions(int count, {Difficulty difficulty = Difficulty.medium}) => [
+      for (var i = 0; i < count; i++)
+        Question(
+          id: 'q$i',
+          text: 'Question $i?',
+          correctAnswer: 'Right $i',
+          incorrectAnswers: ['Wrong A$i', 'Wrong B$i', 'Wrong C$i'],
+          difficulty: difficulty,
+        ),
+    ];
+
+void main() {
+  late _Clock clock;
+  late _Trivia trivia;
+
+  setUp(() {
+    clock = _Clock();
+    trivia = _Trivia();
+  });
+
+  GameViewModel create({
+    GameMode mode = GameMode.solo,
+    List<String> names = const ['Player'],
+    List<Question>? preset,
+    int count = 5,
+  }) {
+    final vm = GameViewModel(
+      config: GameConfig(
+        mode: mode,
+        questionCount: count,
+        playerNames: names,
+        presetQuestions: preset,
+      ),
+      trivia: trivia,
+      playerUid: 'uid-1',
+      random: Random(1),
+      clock: () => clock.now,
+      newMatchId: () => 'match-1',
+      // The test drives the time with checkTime(); the real ticker stays quiet.
+      tickInterval: const Duration(hours: 1),
+    );
+    addTearDown(vm.dispose);
+    return vm;
+  }
+
+  int correctIndex(GameViewModel vm) => vm.currentQuestion!.correctIndex;
+  int wrongIndex(GameViewModel vm) => (correctIndex(vm) + 1) % 4;
+
+  /// Shows the answer for 1.5 s, then the next question.
+  void next(GameViewModel vm) {
+    clock.advance(vm.revealTime);
+    vm.checkTime();
+  }
+
+  group('states', () {
+    test('setup → playing → finished, answering after the end is refused', () async {
+      final vm = create(preset: _questions(2));
+      expect(vm.state, GameState.setup);
+
+      await vm.load();
+      expect(vm.state, GameState.playing);
+
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.answer(correctIndex(vm));
+      next(vm);
+
+      expect(vm.state, GameState.finished);
+      expect(vm.answer(0), isFalse);
+      expect(vm.skip(), isFalse);
+      expect(vm.useFiftyFifty(), isFalse);
+      expect(vm.ready(), isFalse);
+      expect(vm.outcome!.results.single.answers, hasLength(2));
+    });
+
+    test('answering in setup is refused and start() twice is refused', () async {
+      final vm = create(preset: _questions(2));
+      expect(vm.answer(0), isFalse);
+      expect(vm.start(), isFalse, reason: 'no questions yet');
+
+      await vm.load(); // starts the game
+      expect(vm.start(), isFalse);
+      expect(vm.state, GameState.playing);
+    });
+
+    test('an answered question takes no second answer', () async {
+      final vm = create(preset: _questions(2));
+      await vm.load();
+      expect(vm.answer(wrongIndex(vm)), isTrue);
+      expect(vm.answer(correctIndex(vm)), isFalse);
+      expect(vm.currentPlayer.answers, hasLength(1));
+    });
+  });
+
+  group('loading', () {
+    test('preset questions are played without asking the trivia repository', () async {
+      final vm = create(preset: _questions(3), count: 10);
+      await vm.load();
+      expect(trivia.calls, 0);
+      expect(vm.questionCount, 3);
+    });
+
+    test('otherwise the trivia repository gives questionCount questions', () async {
+      final vm = create(count: 7);
+      await vm.load();
+      expect(trivia.calls, 1);
+      expect(vm.questionCount, 7);
+    });
+
+    test('a failed load shows an error and can be tried again', () async {
+      trivia.failNext = true;
+      final vm = create();
+      await vm.load();
+      expect(vm.error, isNotNull);
+      expect(vm.state, GameState.setup);
+
+      await vm.load();
+      expect(vm.error, isNull);
+      expect(vm.state, GameState.playing);
+    });
+
+    test('every question has its 4 options, the correct one among them', () async {
+      final vm = create(preset: _questions(1));
+      await vm.load();
+      final q = vm.currentQuestion!;
+      expect(q.options.toSet(), q.question.allAnswers.toSet());
+      expect(q.options[q.correctIndex], q.question.correctAnswer);
+    });
+  });
+
+  group('scoring and streaks', () {
+    test('a correct answer scores base + time bonus', () async {
+      final vm = create(preset: _questions(2));
+      await vm.load();
+      clock.advance(const Duration(milliseconds: 7500)); // 12.5 s left → 12 full seconds
+      vm.answer(correctIndex(vm));
+      expect(vm.lastPoints, 150 + 60);
+      expect(vm.lastAnswerCorrect, isTrue);
+      expect(vm.currentPlayer.score, 210);
+    });
+
+    test('the 3rd correct in a row is ×1.5 (the 315 example), the 5th ×2', () async {
+      final vm = create(preset: _questions(5));
+      await vm.load();
+      final points = <int>[];
+      for (var i = 0; i < 5; i++) {
+        clock.advance(const Duration(seconds: 8)); // 12 s left
+        vm.answer(correctIndex(vm));
+        points.add(vm.lastPoints!);
+        next(vm);
+      }
+      expect(points, [210, 210, 315, 315, 420]);
+      expect(vm.outcome!.results.single.score, 1470);
+    });
+
+    test('a wrong answer: 0 points and the streak back to 0', () async {
+      final vm = create(preset: _questions(3));
+      await vm.load();
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.answer(correctIndex(vm));
+      expect(vm.currentPlayer.streak, 2);
+      next(vm);
+
+      vm.answer(wrongIndex(vm));
+      expect(vm.lastPoints, 0);
+      expect(vm.lastAnswerCorrect, isFalse);
+      expect(vm.currentPlayer.streak, 0);
+    });
+
+    test('the answer stays on screen for 1.5 s, with the timer frozen', () async {
+      final vm = create(preset: _questions(2));
+      await vm.load();
+      clock.advance(const Duration(seconds: 5));
+      vm.answer(correctIndex(vm));
+      final left = vm.timeLeft;
+
+      clock.advance(const Duration(seconds: 1));
+      vm.checkTime();
+      expect(vm.phase, QuestionPhase.answered);
+      expect(vm.questionNumber, 1);
+      expect(vm.timeLeft, left);
+
+      clock.advance(const Duration(milliseconds: 500));
+      vm.checkTime();
+      expect(vm.phase, QuestionPhase.showing);
+      expect(vm.questionNumber, 2);
+      expect(vm.secondsLeft, 20);
+    });
+  });
+
+  group('timer', () {
+    test('time running out counts as wrong and resets the streak', () async {
+      final vm = create(preset: _questions(2));
+      await vm.load();
+      vm.answer(correctIndex(vm));
+      next(vm);
+      expect(vm.currentPlayer.streak, 1);
+
+      clock.advance(const Duration(seconds: 19));
+      vm.checkTime();
+      expect(vm.phase, QuestionPhase.showing);
+      expect(vm.secondsLeft, 1);
+
+      clock.advance(const Duration(seconds: 1));
+      vm.checkTime();
+      expect(vm.phase, QuestionPhase.answered);
+      expect(vm.lastAnswerCorrect, isFalse);
+      expect(vm.currentPlayer.streak, 0);
+
+      final record = vm.currentPlayer.answers.last;
+      expect(record.chosenAnswer, isNull);
+      expect(record.isCorrect, isFalse);
+      expect(record.points, 0);
+      expect(record.timeTakenMs, 20000);
+    });
+
+    test('the time left comes from the deadline, not from a counter', () async {
+      final vm = create(preset: _questions(1));
+      await vm.load();
+      expect(vm.secondsLeft, 20);
+      expect(vm.timeFraction, 1.0);
+
+      // No ticks in between: the time left is still right.
+      clock.advance(const Duration(milliseconds: 15200));
+      expect(vm.secondsLeft, 5);
+      expect(vm.timeFraction, closeTo(0.24, 0.001));
+    });
+
+    test('the time taken is saved with each answer', () async {
+      final vm = create(preset: _questions(1));
+      await vm.load();
+      clock.advance(const Duration(milliseconds: 3250));
+      vm.answer(correctIndex(vm));
+      expect(vm.currentPlayer.answers.single.timeTakenMs, 3250);
+    });
+  });
+
+  group('lifelines', () {
+    test('50/50 hides two wrong options, never the correct one', () async {
+      final vm = create(preset: _questions(1));
+      await vm.load();
+      expect(vm.useFiftyFifty(), isTrue);
+      expect(vm.hiddenOptions, hasLength(2));
+      expect(vm.hiddenOptions, isNot(contains(correctIndex(vm))));
+    });
+
+    test('a hidden option cannot be picked', () async {
+      final vm = create(preset: _questions(1));
+      await vm.load();
+      vm.useFiftyFifty();
+      expect(vm.answer(vm.hiddenOptions.first), isFalse);
+      expect(vm.phase, QuestionPhase.showing);
+    });
+
+    test('50/50 once per match; the next question shows all 4 options', () async {
+      final vm = create(preset: _questions(2));
+      await vm.load();
+      vm.useFiftyFifty();
+      expect(vm.canUse(Lifeline.fiftyFifty), isFalse);
+      vm.answer(correctIndex(vm));
+      next(vm);
+
+      expect(vm.hiddenOptions, isEmpty);
+      expect(vm.useFiftyFifty(), isFalse);
+    });
+
+    test('skip: 0 points, streak kept, straight to the next question, once', () async {
+      final vm = create(preset: _questions(3));
+      await vm.load();
+      vm.answer(correctIndex(vm));
+      next(vm);
+
+      expect(vm.skip(), isTrue);
+      expect(vm.questionNumber, 3);
+      expect(vm.phase, QuestionPhase.showing);
+      expect(vm.currentPlayer.streak, 1);
+      final skipped = vm.currentPlayer.answers.last;
+      expect(skipped.chosenAnswer, isNull);
+      expect(skipped.points, 0);
+
+      expect(vm.skip(), isFalse);
+    });
+
+    test('read aloud leaves out the options hidden by 50/50', () async {
+      final vm = create(preset: _questions(1));
+      await vm.load();
+      expect(vm.spokenQuestion, startsWith('Question: Question 0?. A: '));
+      expect(vm.spokenQuestion, contains('D: '));
+
+      vm.useFiftyFifty();
+      final hidden = vm.hiddenOptions.map((i) => vm.currentQuestion!.options[i]);
+      for (final option in hidden) {
+        expect(vm.spokenQuestion, isNot(contains(option)));
+      }
+      expect(vm.spokenQuestion, contains('Right 0'));
+    });
+  });
+
+  group('pass-and-play', () {
+    test('player 1 answers every question, then the phone is passed', () async {
+      final vm = create(
+        mode: GameMode.passAndPlay,
+        names: const ['Sara', 'Omar'],
+        preset: _questions(2),
+      );
+      await vm.load();
+      expect(vm.isPassAndPlay, isTrue);
+      expect(vm.currentPlayer.name, 'Sara');
+      final saraOptions = vm.currentQuestion!.options;
+
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.answer(correctIndex(vm));
+      next(vm);
+
+      expect(vm.state, GameState.passingPhone);
+      expect(vm.nextPlayer!.name, 'Omar');
+      expect(vm.answer(0), isFalse, reason: 'no answering while the phone is passed');
+
+      expect(vm.ready(), isTrue);
+      expect(vm.state, GameState.playing);
+      expect(vm.currentPlayer.name, 'Omar');
+      expect(vm.questionNumber, 1);
+      expect(vm.currentQuestion!.options, saraOptions, reason: 'same questions, same order');
+    });
+
+    test('each player has their own score, streak and lifelines; ranked at the end',
+        () async {
+      final vm = create(
+        mode: GameMode.passAndPlay,
+        names: const ['Sara', 'Omar', 'Lina'],
+        preset: _questions(2),
+      );
+      await vm.load();
+
+      // Sara: one right, one wrong, uses 50/50.
+      vm.useFiftyFifty();
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.answer(wrongIndex(vm));
+      next(vm);
+      vm.ready();
+
+      // Omar: both right, and can still use his own 50/50.
+      expect(vm.currentPlayer.streak, 0);
+      expect(vm.canUse(Lifeline.fiftyFifty), isTrue);
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.ready();
+
+      // Lina: both wrong.
+      vm.answer(wrongIndex(vm));
+      next(vm);
+      vm.answer(wrongIndex(vm));
+      next(vm);
+
+      expect(vm.state, GameState.finished);
+      final outcome = vm.outcome!;
+      expect(outcome.isPassAndPlay, isTrue);
+      expect(outcome.results.map((r) => r.playerName), ['Sara', 'Omar', 'Lina']);
+      expect(outcome.ranking.map((r) => r.playerName), ['Omar', 'Sara', 'Lina']);
+      expect(outcome.results.map((r) => r.matchId).toSet(), {'match-1'});
+      expect(outcome.results.every((r) => r.playerUid == null), isTrue,
+          reason: 'pass-and-play players are guests');
+    });
+
+    test('a tie is broken by the faster player', () async {
+      final vm = create(
+        mode: GameMode.passAndPlay,
+        names: const ['Slow', 'Fast'],
+        preset: _questions(1),
+      );
+      await vm.load();
+      clock.advance(const Duration(seconds: 9));
+      vm.answer(wrongIndex(vm));
+      next(vm);
+      vm.ready();
+      clock.advance(const Duration(seconds: 2));
+      vm.answer(wrongIndex(vm));
+      next(vm);
+
+      final ranking = vm.outcome!.ranking;
+      expect(ranking.map((r) => r.score), [0, 0]);
+      expect(ranking.map((r) => r.playerName), ['Fast', 'Slow']);
+    });
+  });
+
+  group('solo result', () {
+    test('a solo result belongs to the signed-in player', () async {
+      final vm = create(preset: _questions(1));
+      await vm.load();
+      vm.answer(correctIndex(vm));
+      next(vm);
+      final result = vm.outcome!.results.single;
+      expect(result.playerUid, 'uid-1');
+      expect(result.matchId, 'match-1');
+      expect(result.finishedAt, clock.now);
+    });
+  });
+}
