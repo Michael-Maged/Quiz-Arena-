@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../core/contracts/contracts.dart';
 import '../features/arena/views/arena_screen.dart';
 import '../features/auth/views/forgot_password_screen.dart';
 import '../features/auth/views/login_screen.dart';
@@ -7,6 +8,7 @@ import '../features/auth/views/register_screen.dart';
 import '../features/auth/views/splash_screen.dart';
 import '../features/challenges/views/challenge_detail_screen.dart';
 import '../features/challenges/views/new_challenge_screen.dart';
+import '../features/game/game_providers.dart';
 import '../features/home/views/home_screen.dart';
 import '../features/packs/views/pack_editor_screen.dart';
 import '../features/packs/views/question_packs_screen.dart';
@@ -47,7 +49,10 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
         // Part 3
         GoRoute(
           path: Routes.game,
-          builder: (_, _) => const PlaceholderPage(title: 'Question', owner: 'Part 3'),
+          builder: (_, state) {
+            final extra = state.extra;
+            return GamePage(config: extra is GameConfig ? extra : null);
+          },
         ),
         GoRoute(
           path: Routes.results,
