@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart';
+// foundation has its own Category annotation; ours is the quiz category model.
+import 'package:flutter/foundation.dart' hide Category;
 
 import '../../../core/contracts/contracts.dart';
 
