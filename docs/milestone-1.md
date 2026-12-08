@@ -19,8 +19,6 @@ Status checked on 8 December 2026, on `main` after PR #19.
 
 **What is still missing:**
 
-- The Game Setup screenshots (Part 2: the screen is done, run the renderer in
-  `docs/part-2-ms1-report.md`).
 - The report and the `MS1` tag.
 
 ---
@@ -73,7 +71,7 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 | No hard-coded colours or text styles in widgets | ✅ Clean: `Colors.`, `Color(0x`, `TextStyle(` and `fontSize:` appear only in `lib/core/theme/` (checked again 8 Dec, after Parts 2 and 3) |
 | Phone + tablet layouts, rotation keeps state | ✅ On every screen |
 | Voice commands on the main screens | ✅ `VoiceCommandButton` (PR #17) is on Home, Setup and Arena; Question has a mic that answers by voice, plus "read aloud" |
-| Screenshots | ✅ Every screen except Setup, phone + tablet, light + dark (92 files, see below); Setup still to render |
+| Screenshots | ✅ Every screen, phone + tablet, light + dark (100 files, see below) |
 | Report PDF (code, screenshots, components) | ⚠️ Word draft in `docs/report/Quiz-Arena-MS1-Report.docx`: screenshots, components per layout and the Dart layout code. Still to add: names and IDs, then convert to PDF |
 | Git tag `MS1` | ❌ No tags yet |
 
@@ -87,20 +85,20 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 
 | Set | Screens |
 |-----|---------|
-| Phone, light | splash, login, register, forgot password, home, the 4 Arena tabs, setup placeholder |
+| Phone, light | splash, login, register, forgot password, home, the 4 Arena tabs |
 | Phone, dark | the same as phone light |
 | Tablet, light | splash, login, register, forgot password, home, the 4 Arena tabs, log-out dialog |
 | Tablet, dark | splash, login, register, forgot password, home, the 4 Arena tabs, home in landscape |
-| All four sets | home as a guest (`04b`), Question Packs (`10`), pack editor (`11`), New challenge (`12`), Challenge detail (`13`), leaderboard with medals (`05b`) |
+| All four sets | Game Setup solo (`09`) and pass & play with 3 players (`09b`), home as a guest (`04b`), Question Packs (`10`), pack editor (`11`), New challenge (`12`), Challenge detail (`13`), leaderboard with medals (`05b`) |
 
 - **Rendered from the widgets instead of the emulator** (logical pixels, no status bar):
   - New challenge and Challenge detail: they need a signed-in account, and the emulator was a guest.
   - Dark splash, login and forgot password, and tablet dark register: a guest cannot get back to the auth screens.
   - Leaderboard with medals: rendered with sample players, because the live board had no scores.
+- **Tablet landscape:** home (dark) and Game Setup (light and dark).
 - **Part 3's screens** (`14` Question, `14b` after 50/50, `14c` answered, `15` Pass the phone,
   `16` Results, `16b` pass-and-play ranking, and `*-landscape-*-14-question`) are also rendered from
   the widgets, at the emulator's pixel sizes, because the running timer can't be frozen on a device.
-- **Still missing from the screenshots:** Setup (the screen is done; run Part 2's renderer).
 
 ---
 
@@ -135,8 +133,8 @@ Each step is done on its own branch with its own pull request, like before.
 - [x] Rotation keeps what the player typed and picked (keep it in the view-model, not the widget).
 - [x] Only theme colours, text styles and spacing.
 - [x] Widget test for both layouts (`test/features/setup/setup_screen_test.dart`).
-- [ ] Screenshots (light + dark, phone + tablet): renderer ready in
-      `test/screenshots/setup_screenshots_test.dart`, PNGs not made yet.
+- [x] Screenshots (light + dark, phone + tablet, tablet landscape), taken on the emulator
+      on 8 Dec and added to the Word report (section 4).
 - [x] The list of components (`docs/part-2-ms1-report.md`).
 
 ### Part 3 – Game Engine
@@ -218,7 +216,7 @@ does them. A suggested owner is given for each, but it is only a suggestion.
 1. Whole team: fill in the "Taken by" column in `README.md` and find the deadline.
 2. ~~Part 1: the mic button widget~~ (done, PR #17).
 3. In parallel:
-   - ~~Part 2: Game Setup (with `VoiceCommandButton` in its app bar)~~ (done; screenshots still to render).
+   - ~~Part 2: Game Setup (with `VoiceCommandButton` in its app bar)~~ (done, with screenshots).
    - ~~Part 3: Question and Results & Review (with a mic on Question)~~ (done, `p3/milestone-1`).
    - ~~Part 4: `VoiceCommandButton` in the Arena app bar; a Leaderboard screenshot with medals~~ (done).
    - Part 5: the remaining screenshots; check rotation in the pack editor.
