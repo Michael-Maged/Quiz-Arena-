@@ -131,6 +131,102 @@ class CategoryChips extends StatelessWidget {
   }
 }
 
+/// Tablet / landscape: the categories as a grid of cards that fills the left side.
+class CategoryGrid extends StatelessWidget {
+  const CategoryGrid({super.key, required this.vm});
+
+  /// A card is at most this wide; the grid fits as many columns as it can.
+  static const tileMaxWidth = 220.0;
+  static const tileAspectRatio = 1.6;
+
+  final SetupViewModel vm;
+
+  @override
+  Widget build(BuildContext context) {
+    final spacing = context.spacing;
+    return GridView.extent(
+      key: const ValueKey('setup-category-grid'),
+      maxCrossAxisExtent: tileMaxWidth,
+      childAspectRatio: tileAspectRatio,
+      mainAxisSpacing: spacing.sm,
+      crossAxisSpacing: spacing.sm,
+      children: [
+        CategoryCard(
+          key: const ValueKey('setup-category-any'),
+          name: 'Any category',
+          icon: Icons.shuffle,
+          selected: vm.categoryId == null,
+          onTap: () => vm.selectCategory(null),
+        ),
+        for (final category in vm.categories)
+          CategoryCard(
+            key: ValueKey('setup-category-${category.id}'),
+            name: category.name,
+            icon: Icons.category_outlined,
+            selected: vm.categoryId == category.id,
+            onTap: () => vm.selectCategory(category.id),
+          ),
+      ],
+    );
+  }
+}
+
+/// One category in [CategoryGrid]. Selected: filled with the secondary container
+/// colour and a check mark.
+class CategoryCard extends StatelessWidget {
+  const CategoryCard({
+    super.key,
+    required this.name,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final spacing = context.spacing;
+    final foreground = selected ? colors.onSecondaryContainer : colors.onSurface;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      color: selected ? colors.secondaryContainer : null,
+      child: InkWell(
+        onTap: onTap,
+        child: Semantics(
+          selected: selected,
+          button: true,
+          child: Padding(
+            padding: EdgeInsets.all(spacing.sm),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  selected ? Icons.check_circle : icon,
+                  color: selected ? colors.onSecondaryContainer : colors.primary,
+                ),
+                SizedBox(height: spacing.sm),
+                Text(
+                  name,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(color: foreground),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Any / easy / medium / hard.
 class DifficultyPicker extends StatelessWidget {
   const DifficultyPicker({super.key, required this.vm});
