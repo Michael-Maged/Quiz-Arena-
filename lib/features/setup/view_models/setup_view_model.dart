@@ -17,6 +17,20 @@ enum DifficultyOption {
   final Difficulty? difficulty;
 }
 
+/// One pass-and-play player on Setup.
+///
+/// [id] never changes while the player is listed, so the screen can key the name
+/// field on it: removing player 2 doesn't move player 3's text into player 2's field.
+@immutable
+class PlayerEntry {
+  const PlayerEntry({required this.id, required this.name});
+
+  final int id;
+  final String name;
+
+  PlayerEntry copyWith({String? name}) => PlayerEntry(id: id, name: name ?? this.name);
+}
+
 /// State of the Game Setup screen. Owner: Part 2.
 ///
 /// Everything the player picks or types lives here, not in the widgets, so rotating
@@ -29,6 +43,8 @@ class SetupViewModel extends ChangeNotifier {
   static const minQuestions = 5;
   static const maxQuestions = 50;
   static const defaultQuestions = 10;
+  static const minPlayers = 2;
+  static const maxPlayers = 4;
 
   final TriviaRepository _trivia;
   final AuthRepository _auth;
@@ -40,6 +56,11 @@ class SetupViewModel extends ChangeNotifier {
   int? _categoryId;
   DifficultyOption _difficulty = DifficultyOption.any;
   int _questionCount = defaultQuestions;
+  List<PlayerEntry> _players = const [
+    PlayerEntry(id: 0, name: 'Player 1'),
+    PlayerEntry(id: 1, name: 'Player 2'),
+  ];
+  int _nextPlayerId = 2;
   bool _disposed = false;
 
   /// [GameMode.solo] or [GameMode.passAndPlay].
@@ -118,7 +139,66 @@ class SetupViewModel extends ChangeNotifier {
           ? 'Choose between $minQuestions and $maxQuestions questions'
           : null;
 
-  bool get canStart => questionCountError == null;
+  /// The pass-and-play players, in turn order.
+  List<PlayerEntry> get players => _players;
+
+  bool get canAddPlayer => _players.length < maxPlayers;
+  bool get canRemovePlayer => _players.length > minPlayers;
+
+  /// Adds a player named "Player N" (up to [maxPlayers]), with the first N not
+  /// already taken, so the new name is never a repeat.
+  void addPlayer() {
+    if (!canAddPlayer) return;
+    final taken = {for (final p in _players) _normalize(p.name)};
+    var n = 1;
+    while (taken.contains('player $n')) {
+      n++;
+    }
+    _players = [..._players, PlayerEntry(id: _nextPlayerId++, name: 'Player $n')];
+    _notify();
+  }
+
+  /// Removes the player with [id] (down to [minPlayers]).
+  void removePlayer(int id) {
+    if (!canRemovePlayer) return;
+    _players = [
+      for (final p in _players)
+        if (p.id != id) p,
+    ];
+    _notify();
+  }
+
+  void setPlayerName(int id, String name) {
+    _players = [
+      for (final p in _players) p.id == id ? p.copyWith(name: name) : p,
+    ];
+    _notify();
+  }
+
+  /// "Sara" and "sara " are the same name.
+  static String _normalize(String name) => name.trim().toLowerCase();
+
+  /// The error to show under player [id]'s name field, or `null`.
+  ///
+  /// A repeated name is reported on the later field only, so the first one stays clean.
+  String? playerNameError(int id) {
+    final index = _players.indexWhere((p) => p.id == id);
+    if (index < 0) return null;
+    final name = _normalize(_players[index].name);
+    if (name.isEmpty) return 'Enter a name';
+    for (var i = 0; i < index; i++) {
+      if (_normalize(_players[i].name) == name) return 'Each player needs a different name';
+    }
+    return null;
+  }
+
+  bool get _playersValid =>
+      _players.length >= minPlayers &&
+      _players.length <= maxPlayers &&
+      _players.every((p) => playerNameError(p.id) == null);
+
+  /// "Start" stays disabled until this is `true`.
+  bool get canStart => questionCountError == null && (!isPassAndPlay || _playersValid);
 
   /// The game to start, or `null` while something is invalid.
   GameConfig? buildConfig() {
@@ -128,7 +208,9 @@ class SetupViewModel extends ChangeNotifier {
       categoryId: _categoryId,
       difficulty: _difficulty.difficulty,
       questionCount: _questionCount,
-      playerNames: [_auth.currentPlayer?.nickname ?? 'Player'],
+      playerNames: isPassAndPlay
+          ? [for (final p in _players) p.name.trim()]
+          : [_auth.currentPlayer?.nickname ?? 'Player'],
     );
   }
 
