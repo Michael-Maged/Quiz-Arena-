@@ -6,7 +6,8 @@ This folder has one plan per part of the project. Read the **shared setup** firs
 |------|-----------|
 | [shared-setup.md](shared-setup.md) | What the **whole team** does together before splitting up. |
 | [milestone-1.md](milestone-1.md) | Steps left to finish Milestone 1, per part, plus the work that belongs to no part. |
-| [report/Quiz-Arena-MS1-Report.docx](report/Quiz-Arena-MS1-Report.docx) | Milestone 1 report (Word draft): screenshots of every screen, components per layout, Dart layout code. |
+| [report/Quiz-Arena-MS1-Report.docx](report/Quiz-Arena-MS1-Report.docx) | Milestone 1 report (Word): screenshots of every screen, components per layout, Dart layout code. |
+| [report/Quiz-Arena-MS1-Report.pdf](report/Quiz-Arena-MS1-Report.pdf) | The same report as PDF, for LMS. |
 | [part-4-ms1-report.md](part-4-ms1-report.md) | Part 4's Milestone 1 report section: Arena layouts, components used, screenshots. |
 | [part-1-auth-profile-theme-voice.md](part-1-auth-profile-theme-voice.md) | Part 1 – Splash, login, Home, profile, light/dark themes, voice. |
 | [part-2-networking-and-questions.md](part-2-networking-and-questions.md) | Part 2 – Dio client, interceptors, Open Trivia DB, question cache, Game Setup. |
