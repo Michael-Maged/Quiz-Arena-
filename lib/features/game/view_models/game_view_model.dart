@@ -1,0 +1,393 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/contracts/contracts.dart';
+import '../logic/game_state.dart';
+import '../logic/lifelines.dart';
+import '../logic/player_progress.dart';
+import '../logic/scoring.dart';
+import '../models/game_outcome.dart';
+import '../models/game_question.dart';
+
+/// Runs one match: the questions, the timer, the scores, the lifelines and the
+/// pass-and-play turns. Owner: Part 3.
+///
+/// **The timer survives rotation.** The view-model is created once at the `/game`
+/// route, above the layout switch, so rotating only rebuilds the view. It keeps the
+/// question's **deadline** (`now + 20 s`), never a "seconds left" counter: one
+/// `Timer.periodic` works out the time left from the deadline every 100 ms. Whatever
+/// is rebuilt, the time left is the same.
+///
+/// [clock] is injectable so tests can move time forward without waiting.
+class GameViewModel extends ChangeNotifier {
+  GameViewModel({
+    required this.config,
+    required this._trivia,
+    this.playerUid,
+    String? playerName,
+    Random? random,
+    DateTime Function()? clock,
+    String Function()? newMatchId,
+    this.questionTime = Scoring.questionTime,
+    this.revealTime = const Duration(milliseconds: 1500),
+    this.tickInterval = const Duration(milliseconds: 100),
+  })  : _random = random ?? Random(),
+        _now = clock ?? DateTime.now,
+        _newMatchId = newMatchId ?? const Uuid().v4 {
+    final names = config.playerNames.where((n) => n.trim().isNotEmpty).toList();
+    final passAndPlay = config.mode == GameMode.passAndPlay && names.length > 1;
+    _players = passAndPlay
+        ? [for (final name in names) PlayerProgress(name.trim())]
+        : [PlayerProgress(playerName ?? (names.isEmpty ? 'Player' : names.first))];
+  }
+
+  final GameConfig config;
+
+  /// The signed-in player for solo, daily, challenge and pack games. Pass-and-play
+  /// players are guests, so their results have no uid.
+  final String? playerUid;
+
+  final Duration questionTime;
+
+  /// How long the correct / wrong colours stay before the next question.
+  final Duration revealTime;
+
+  final Duration tickInterval;
+
+  final TriviaRepository _trivia;
+  final Random _random;
+  final DateTime Function() _now;
+  final String Function() _newMatchId;
+
+  late final List<PlayerProgress> _players;
+  List<GameQuestion> _questions = const [];
+
+  GameState _state = GameState.setup;
+  QuestionPhase _phase = QuestionPhase.showing;
+  bool _loading = false;
+  String? _error;
+
+  int _playerIndex = 0;
+  int _questionIndex = 0;
+
+  /// When the current question was shown and when its time runs out.
+  DateTime? _shownAt;
+  DateTime? _deadline;
+
+  /// While the answer is shown: the time left when it was given, and when to move on.
+  Duration _frozenTimeLeft = Duration.zero;
+  DateTime? _revealUntil;
+
+  int? _chosenIndex;
+  final Set<int> _hiddenOptions = {};
+  int? _lastPoints;
+
+  DateTime? _startedAt;
+  Timer? _ticker;
+  GameOutcome? _outcome;
+  bool _disposed = false;
+
+  // ---------------------------------------------------------------- state
+
+  GameState get state => _state;
+
+  QuestionPhase get phase => _phase;
+
+  /// `true` while the questions are loading.
+  bool get loading => _loading;
+
+  /// A message for the player when the questions could not be loaded.
+  String? get error => _error;
+
+  bool get isPassAndPlay => _players.length > 1;
+
+  List<PlayerProgress> get players => List.unmodifiable(_players);
+
+  PlayerProgress get currentPlayer => _players[_playerIndex];
+
+  /// The player who plays after the phone is passed (only in [GameState.passingPhone]).
+  PlayerProgress? get nextPlayer =>
+      _state == GameState.passingPhone ? _players[_playerIndex] : null;
+
+  int get questionCount => _questions.length;
+
+  /// 1-based, for "Question 3 / 10".
+  int get questionNumber => _questionIndex + 1;
+
+  GameQuestion? get currentQuestion =>
+      _questions.isEmpty ? null : _questions[_questionIndex];
+
+  /// The option the player picked (only while [QuestionPhase.answered]).
+  int? get chosenIndex => _chosenIndex;
+
+  /// The options hidden by 50/50 for the current question.
+  Set<int> get hiddenOptions => Set.unmodifiable(_hiddenOptions);
+
+  /// Points won by the last answer; `null` before the first answer of a question.
+  int? get lastPoints => _lastPoints;
+
+  /// Whether the last answer was correct (only while [QuestionPhase.answered]).
+  bool? get lastAnswerCorrect {
+    final chosen = _chosenIndex;
+    if (_phase != QuestionPhase.answered) return null;
+    return chosen != null && currentQuestion!.isCorrect(chosen);
+  }
+
+  /// Time left on the current question. Frozen while the answer is shown.
+  Duration get timeLeft {
+    if (_state != GameState.playing) return Duration.zero;
+    if (_phase == QuestionPhase.answered) return _frozenTimeLeft;
+    final left = _deadline!.difference(_now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// Whole seconds shown on screen: 20 at the start, 1 just before the end.
+  int get secondsLeft => (timeLeft.inMilliseconds / 1000).ceil();
+
+  /// 1.0 at the start of a question, 0.0 when the time runs out.
+  double get timeFraction =>
+      (timeLeft.inMilliseconds / questionTime.inMilliseconds).clamp(0.0, 1.0);
+
+  bool get _canAct => _state == GameState.playing && _phase == QuestionPhase.showing;
+
+  bool canUse(Lifeline lifeline) => _canAct && currentPlayer.lifelines.isAvailable(lifeline);
+
+  /// The result of the match, once it is [GameState.finished].
+  GameOutcome? get outcome => _outcome;
+
+  /// What "read aloud" says: "Question: ... A: ... B: ... C: ... D: ...".
+  /// Options hidden by 50/50 are left out.
+  String get spokenQuestion {
+    final q = currentQuestion;
+    if (q == null) return '';
+    final buffer = StringBuffer('Question: ${q.question.text}');
+    for (var i = 0; i < q.options.length; i++) {
+      if (_hiddenOptions.contains(i)) continue;
+      buffer.write('. ${optionLetter(i)}: ${q.options[i]}');
+    }
+    return buffer.toString();
+  }
+
+  static String optionLetter(int index) => const ['A', 'B', 'C', 'D'][index];
+
+  // -------------------------------------------------------------- actions
+
+  /// Loads the questions (the preset ones, or from the trivia repository), then starts.
+  Future<void> load() async {
+    if (_state != GameState.setup || _loading) return;
+    _loading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final preset = config.presetQuestions;
+      final questions = preset != null && preset.isNotEmpty
+          ? preset
+          : await _trivia.getQuestions(
+              categoryId: config.categoryId,
+              difficulty: config.difficulty,
+              count: config.questionCount,
+            );
+      if (_disposed) return;
+      if (questions.isEmpty) throw StateError('no questions');
+      _questions = [
+        for (final q in questions)
+          GameQuestion(question: q, options: [...q.allAnswers]..shuffle(_random)),
+      ];
+      _loading = false;
+      start();
+    } catch (_) {
+      if (_disposed) return;
+      _loading = false;
+      _error = 'Could not load the questions. Check your connection and try again.';
+      notifyListeners();
+    }
+  }
+
+  /// setup → playing. Refused (returns `false`) in any other state or without questions.
+  bool start() {
+    if (_questions.isEmpty || !_goTo(GameState.playing)) return false;
+    _startedAt = _now();
+    _showQuestion();
+    _ticker = Timer.periodic(tickInterval, (_) => checkTime());
+    notifyListeners();
+    return true;
+  }
+
+  /// Answers the current question with option [index] (0–3).
+  ///
+  /// Refused outside [GameState.playing], after the question was already answered,
+  /// and for an option hidden by 50/50.
+  bool answer(int index) {
+    final q = currentQuestion;
+    if (!_canAct || q == null) return false;
+    if (index < 0 || index >= q.options.length || _hiddenOptions.contains(index)) {
+      return false;
+    }
+
+    final left = timeLeft;
+    final player = currentPlayer;
+    final correct = q.isCorrect(index);
+    var points = 0;
+    if (correct) {
+      player.streak++;
+      points = Scoring.pointsFor(
+        difficulty: q.question.difficulty,
+        timeLeft: left,
+        streak: player.streak,
+      );
+    } else {
+      player.streak = 0;
+    }
+    _record(chosen: q.options[index], correct: correct, points: points);
+    _chosenIndex = index;
+    _reveal(left);
+    return true;
+  }
+
+  /// 50/50: hides two wrong options of the current question. Once per player.
+  bool useFiftyFifty() {
+    final q = currentQuestion;
+    if (!canUse(Lifeline.fiftyFifty) || q == null) return false;
+    currentPlayer.lifelines.use(Lifeline.fiftyFifty);
+    for (final option in fiftyFifty(q.question, _random)) {
+      _hiddenOptions.add(q.options.indexOf(option));
+    }
+    notifyListeners();
+    return true;
+  }
+
+  /// Skip: 0 points, the streak is kept, straight to the next question. Once per player.
+  bool skip() {
+    if (!canUse(Lifeline.skip)) return false;
+    currentPlayer.lifelines.use(Lifeline.skip);
+    _record(chosen: null, correct: false, points: 0);
+    _advance();
+    return true;
+  }
+
+  /// passingPhone → playing: the next player is holding the phone.
+  bool ready() {
+    if (!_goTo(GameState.playing)) return false;
+    _showQuestion();
+    notifyListeners();
+    return true;
+  }
+
+  /// Called by the timer every [tickInterval]: ends the question when its deadline has
+  /// passed and moves on when the answer has been shown long enough.
+  @visibleForTesting
+  void checkTime() {
+    if (_state != GameState.playing) return;
+    final now = _now();
+    switch (_phase) {
+      case QuestionPhase.showing:
+        if (!now.isBefore(_deadline!)) return _timeUp();
+        notifyListeners(); // moves the timer bar
+      case QuestionPhase.answered:
+        if (!now.isBefore(_revealUntil!)) _advance();
+    }
+  }
+
+  // ------------------------------------------------------------- internal
+
+  /// The one place the state changes. Refuses every move the state machine forbids.
+  bool _goTo(GameState next) {
+    if (!_state.canGoTo(next)) return false;
+    _state = next;
+    return true;
+  }
+
+  void _showQuestion() {
+    final now = _now();
+    _phase = QuestionPhase.showing;
+    _shownAt = now;
+    _deadline = now.add(questionTime);
+    _revealUntil = null;
+    _chosenIndex = null;
+    _hiddenOptions.clear();
+    _lastPoints = null;
+  }
+
+  /// The time ran out: counts as wrong, streak back to 0.
+  void _timeUp() {
+    currentPlayer.streak = 0;
+    _record(chosen: null, correct: false, points: 0);
+    _chosenIndex = null;
+    _reveal(Duration.zero);
+  }
+
+  void _record({required String? chosen, required bool correct, required int points}) {
+    final q = currentQuestion!.question;
+    final taken = _now().difference(_shownAt!);
+    final takenMs = taken.inMilliseconds.clamp(0, questionTime.inMilliseconds);
+    currentPlayer.record(
+      AnswerRecord(
+        questionId: q.id,
+        questionText: q.text,
+        correctAnswer: q.correctAnswer,
+        chosenAnswer: chosen,
+        isCorrect: correct,
+        timeTakenMs: takenMs,
+        points: points,
+      ),
+    );
+    _lastPoints = points;
+  }
+
+  /// Shows the answer as correct / wrong for [revealTime].
+  void _reveal(Duration timeLeft) {
+    _phase = QuestionPhase.answered;
+    _frozenTimeLeft = timeLeft;
+    _revealUntil = _now().add(revealTime);
+    notifyListeners();
+  }
+
+  /// Next question, next player, or the end of the match.
+  void _advance() {
+    if (_questionIndex < _questions.length - 1) {
+      _questionIndex++;
+      _showQuestion();
+    } else if (_playerIndex < _players.length - 1) {
+      _playerIndex++;
+      _questionIndex = 0;
+      _goTo(GameState.passingPhone);
+    } else {
+      _finish();
+    }
+    notifyListeners();
+  }
+
+  void _finish() {
+    if (!_goTo(GameState.finished)) return;
+    _ticker?.cancel();
+    final matchId = _newMatchId();
+    final finishedAt = _now();
+    _outcome = GameOutcome(
+      config: config,
+      startedAt: _startedAt!,
+      results: [
+        for (final player in _players)
+          MatchResult(
+            matchId: matchId,
+            config: config,
+            playerUid: isPassAndPlay ? null : playerUid,
+            playerName: player.name,
+            score: player.score,
+            answers: player.answers,
+            finishedAt: finishedAt,
+          ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _ticker?.cancel();
+    super.dispose();
+  }
+}
