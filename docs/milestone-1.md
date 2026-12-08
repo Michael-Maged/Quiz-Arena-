@@ -72,7 +72,7 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 | Phone + tablet layouts, rotation keeps state | ✅ On every screen |
 | Voice commands on the main screens | ✅ `VoiceCommandButton` (PR #17) is on Home, Setup and Arena; Question has a mic that answers by voice, plus "read aloud" |
 | Screenshots | ✅ Every screen, phone + tablet, light + dark (100 files, see below) |
-| Report PDF (code, screenshots, components) | ⚠️ Word draft in `docs/report/Quiz-Arena-MS1-Report.docx`: screenshots, components per layout and the Dart layout code. Still to add: names and IDs, then convert to PDF |
+| Report PDF (code, screenshots, components) | ⚠️ Word draft in `docs/report/Quiz-Arena-MS1-Report.docx`: all 10 screens with their screenshots, components per layout and the Dart layout code (106 pages). Still to add: names and IDs, then convert to PDF |
 | Git tag `MS1` | ❌ No tags yet |
 
 **Screenshots taken on 8 December** (in `docs/screenshots/`, named
@@ -154,7 +154,7 @@ Each step is done on its own branch with its own pull request, like before.
       (`AnswerColors` theme extension in `lib/core/theme/answer_colors.dart`.)
 - [x] Widget tests for both layouts.
 - [x] Screenshots (light + dark, phone + tablet) and the list of components
-      (`docs/part-3-ms1-report.md`).
+      (`docs/part-3-ms1-report.md`), added to the Word report (sections 4.7–4.9).
 
 Also done: the Pass the phone view, the scoring, 50/50 and Skip, the state machine and
 "Leave the game?". Part 3 has nothing left for Milestone 1. Saving matches in SQLite and sending
