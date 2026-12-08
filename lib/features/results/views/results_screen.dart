@@ -253,7 +253,7 @@ class _RankingCard extends StatelessWidget {
                 ),
                 title: Text(ranking[i].playerName),
                 subtitle: Text(
-                  '${ranking[i].correctCount} / ${ranking[i].answers.length} correct · '
+                  '${ranking[i].correctCount} / ${ranking[i].answers.length} correct\n'
                   '${formatDuration(ranking[i].totalTimeMs)}',
                 ),
                 trailing: Text('${ranking[i].score}', style: text.titleMedium),

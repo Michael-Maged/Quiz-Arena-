@@ -32,7 +32,7 @@ class QuestionScreen extends StatefulWidget {
   static const wideBreakpoint = 600.0;
 
   /// The 2×2 grid never gets taller than this, so options stay button-sized.
-  static const maxGridHeight = 420.0;
+  static const maxGridHeight = 320.0;
 
   @override
   State<QuestionScreen> createState() => _QuestionScreenState();
