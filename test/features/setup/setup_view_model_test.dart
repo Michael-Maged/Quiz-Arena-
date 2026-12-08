@@ -1,0 +1,166 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:quiz_arena/core/contracts/contracts.dart';
+import 'package:quiz_arena/core/fakes/fake_auth_repository.dart';
+import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
+import 'package:quiz_arena/features/setup/view_models/setup_view_model.dart';
+
+/// A trivia repository whose categories can't be loaded.
+class _OfflineTrivia extends FakeTriviaRepository {
+  @override
+  Future<List<Category>> getCategories() async => throw Exception('offline');
+}
+
+SetupViewModel _vm({TriviaRepository? trivia}) => SetupViewModel(
+      trivia: trivia ?? FakeTriviaRepository(),
+      auth: FakeAuthRepository(),
+    );
+
+void main() {
+  group('categories', () {
+    test('loads the categories, "Any category" picked by default', () async {
+      final vm = _vm();
+      await vm.loadCategories();
+
+      expect(vm.categories, FakeTriviaRepository.categories);
+      expect(vm.categoryId, isNull);
+      expect(vm.loadingCategories, isFalse);
+      expect(vm.categoriesError, isNull);
+    });
+
+    test('shows an error when they cannot load', () async {
+      final vm = _vm(trivia: _OfflineTrivia());
+      await vm.loadCategories();
+
+      expect(vm.categories, isEmpty);
+      expect(vm.categoriesError, isNotNull);
+    });
+
+    test('selectCategory notifies and keeps the choice', () async {
+      final vm = _vm();
+      await vm.loadCategories();
+      var notified = 0;
+      vm.addListener(() => notified++);
+
+      vm.selectCategory(17);
+      vm.selectCategory(17); // same again: no extra notification
+
+      expect(vm.categoryId, 17);
+      expect(notified, 1);
+    });
+  });
+
+  group('options', () {
+    test('defaults: any difficulty, 10 questions, solo', () {
+      final vm = _vm();
+      expect(vm.difficulty, DifficultyOption.any);
+      expect(vm.questionCount, SetupViewModel.defaultQuestions);
+      expect(vm.mode, GameMode.solo);
+    });
+
+    test('the question count stays between 5 and 50', () {
+      final vm = _vm();
+      vm.setQuestionCount(2);
+      expect(vm.questionCount, 5);
+      vm.setQuestionCount(80);
+      expect(vm.questionCount, 50);
+      vm.setQuestionCount(25);
+      expect(vm.questionCount, 25);
+      expect(vm.questionCountError, isNull);
+    });
+
+    test('open only allows solo or pass-and-play', () {
+      final vm = _vm();
+      vm.open(GameMode.passAndPlay);
+      expect(vm.isPassAndPlay, isTrue);
+      vm.open(GameMode.daily);
+      expect(vm.mode, GameMode.solo);
+    });
+  });
+
+  group('players', () {
+    test('start with two named players', () {
+      final vm = _vm();
+      expect(vm.players.map((p) => p.name), ['Player 1', 'Player 2']);
+      expect(vm.canRemovePlayer, isFalse);
+      expect(vm.canAddPlayer, isTrue);
+    });
+
+    test('between 2 and 4 players', () {
+      final vm = _vm();
+      vm.addPlayer();
+      vm.addPlayer();
+      vm.addPlayer(); // fifth: ignored
+      expect(vm.players, hasLength(4));
+      expect(vm.canAddPlayer, isFalse);
+
+      vm.removePlayer(vm.players.first.id);
+      vm.removePlayer(vm.players.first.id);
+      vm.removePlayer(vm.players.first.id); // would leave 1: ignored
+      expect(vm.players, hasLength(2));
+    });
+
+    test('a new player never gets a name that is already taken', () {
+      final vm = _vm();
+      vm.addPlayer(); // Player 3
+      vm.removePlayer(vm.players[1].id); // remove Player 2
+      vm.addPlayer();
+
+      expect(vm.players.map((p) => p.name), ['Player 1', 'Player 3', 'Player 2']);
+    });
+
+    test('empty and repeated names are errors on the right field', () {
+      final vm = _vm()..open(GameMode.passAndPlay);
+      final [first, second] = vm.players;
+
+      vm.setPlayerName(second.id, '   ');
+      expect(vm.playerNameError(second.id), 'Enter a name');
+      expect(vm.canStart, isFalse);
+
+      vm.setPlayerName(first.id, 'Sara');
+      vm.setPlayerName(second.id, ' sara ');
+      expect(vm.playerNameError(first.id), isNull);
+      expect(vm.playerNameError(second.id), 'Each player needs a different name');
+      expect(vm.canStart, isFalse);
+      expect(vm.buildConfig(), isNull);
+
+      vm.setPlayerName(second.id, 'Omar');
+      expect(vm.canStart, isTrue);
+    });
+
+    test('player names do not block a solo game', () {
+      final vm = _vm();
+      vm.setPlayerName(vm.players.first.id, '');
+      expect(vm.canStart, isTrue);
+    });
+  });
+
+  group('buildConfig', () {
+    test('solo: the signed-in player and every choice', () async {
+      final vm = _vm();
+      await vm.loadCategories();
+      vm
+        ..selectCategory(22)
+        ..setDifficulty(DifficultyOption.hard)
+        ..setQuestionCount(20);
+
+      final config = vm.buildConfig()!;
+      expect(config.mode, GameMode.solo);
+      expect(config.categoryId, 22);
+      expect(config.difficulty, Difficulty.hard);
+      expect(config.questionCount, 20);
+      expect(config.playerNames, [FakeAuthRepository.defaultPlayer.nickname]);
+    });
+
+    test('pass-and-play: the trimmed names in order, any difficulty is null', () {
+      final vm = _vm()..open(GameMode.passAndPlay);
+      vm.setPlayerName(vm.players.first.id, '  Maya ');
+      vm.addPlayer();
+
+      final config = vm.buildConfig()!;
+      expect(config.mode, GameMode.passAndPlay);
+      expect(config.difficulty, isNull);
+      expect(config.categoryId, isNull);
+      expect(config.playerNames, ['Maya', 'Player 2', 'Player 1']);
+    });
+  });
+}

@@ -16,8 +16,10 @@ Status checked on 8 December 2026, on `main` after PR #19.
 
 **What is still missing:**
 
-- Game Setup (Part 2), Question and Results (Part 3).
-- The mic button on the Setup and Question screens (Arena has it now).
+- Question and Results (Part 3).
+- The mic button on the Question screen (Home, Setup and Arena have it).
+- The Game Setup screenshots (Part 2: the screen is done, run the renderer in
+  `docs/part-2-ms1-report.md`).
 - The report and the `MS1` tag.
 
 ---
@@ -52,7 +54,7 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 |---|--------|-------|--------|
 | 1 | Splash & Authentication (logo, login, register, forgot password, guest) | Part 1 | ✅ Done |
 | 2 | Home (daily challenge, streak, 4 game modes, mic button) | Part 1 | ✅ Done (PR #17 added the mic) |
-| 3 | Game Setup | Part 2 | ❌ Placeholder |
+| 3 | Game Setup | Part 2 | ✅ Done (phone + tablet layouts, rotation tested) |
 | 4 | Question | Part 3 | ❌ Placeholder |
 | 5 | Results & Review | Part 3 | ❌ Placeholder |
 | 6 | Arena – Leaderboard tab | Part 4 | ✅ Done (medal colours fixed in PR #16) |
@@ -62,15 +64,15 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 | 7 | Question Packs (list + editor) | Part 5 | ✅ Done (PRs #18, #19) |
 | – | New challenge, Challenge detail | Part 5 | ✅ Done (PR #18) |
 
-**7 of the 10 screens are done.** The three missing ones (Setup, Question, Results) are
+**8 of the 10 screens are done.** The two missing ones (Question, Results) are
 the only `PlaceholderPage` routes left in `lib/app/router.dart`.
 
 | Rule | Status |
 |------|--------|
 | Light and dark Material 3 themes, saved and restored | ✅ Done (Part 1, PR #10) |
 | No hard-coded colours or text styles in widgets | ✅ Clean: `Colors.`, `Color(0x`, `TextStyle(` and `fontSize:` appear only in `lib/core/theme/` (checked 8 Dec) |
-| Phone + tablet layouts, rotation keeps state | ✅ On the finished screens; still needed on Setup, Question and Results |
-| Voice commands on the main screens | ⚠️ `VoiceCommandButton` exists (PR #17) and is on Home and Arena; still missing on Setup and Question (they don't exist yet) |
+| Phone + tablet layouts, rotation keeps state | ✅ On the finished screens (Setup included); still needed on Question and Results |
+| Voice commands on the main screens | ⚠️ `VoiceCommandButton` exists (PR #17) and is on Home, Setup and Arena; still missing on Question (it doesn't exist yet) |
 | Screenshots | ✅ Every finished screen, phone + tablet, light + dark (64 files, see below); Setup, Question and Results still to do |
 | Report PDF (code, screenshots, components) | ⚠️ Word draft in `docs/report/Quiz-Arena-MS1-Report.docx`: screenshots, components per layout and the Dart layout code. Still to add: names and IDs, then convert to PDF |
 | Git tag `MS1` | ❌ No tags yet |
@@ -118,18 +120,20 @@ Each step is done on its own branch with its own pull request, like before.
 
 ### Part 2 – Networking and Question Supply
 
-- [ ] **Game Setup screen** (`lib/features/setup/views/`), replacing the placeholder in
+- [x] **Game Setup screen** (`lib/features/setup/views/`), replacing the placeholder in
       `lib/app/router.dart`:
   - category list (fake categories are fine for now),
   - difficulty: any / easy / medium / hard,
   - number of questions (5–50),
   - 2–4 player name fields for pass-and-play,
   - "Start" button and the mic button.
-- [ ] **Tablet/landscape layout**: categories on the left, options on the right.
-- [ ] Rotation keeps what the player typed and picked (keep it in the view-model, not the widget).
-- [ ] Only theme colours, text styles and spacing.
-- [ ] Widget test for both layouts.
-- [ ] Screenshots (light + dark, phone + tablet) and the list of components.
+- [x] **Tablet/landscape layout**: categories on the left, options on the right.
+- [x] Rotation keeps what the player typed and picked (keep it in the view-model, not the widget).
+- [x] Only theme colours, text styles and spacing.
+- [x] Widget test for both layouts (`test/features/setup/setup_screen_test.dart`).
+- [ ] Screenshots (light + dark, phone + tablet): renderer ready in
+      `test/screenshots/setup_screenshots_test.dart`, PNGs not made yet.
+- [x] The list of components (`docs/part-2-ms1-report.md`).
 
 ### Part 3 – Game Engine
 
@@ -203,7 +207,7 @@ does them. A suggested owner is given for each, but it is only a suggestion.
 1. Whole team: fill in the "Taken by" column in `README.md` and find the deadline.
 2. ~~Part 1: the mic button widget~~ (done, PR #17).
 3. In parallel:
-   - **Part 2: Game Setup** (with `VoiceCommandButton` in its app bar). ← biggest gap
+   - ~~Part 2: Game Setup (with `VoiceCommandButton` in its app bar)~~ (done; screenshots still to render).
    - **Part 3: Question and Results & Review** (with `VoiceCommandButton` on Question). ← biggest gap
    - ~~Part 4: `VoiceCommandButton` in the Arena app bar; a Leaderboard screenshot with medals~~ (done).
    - Part 5: the remaining screenshots; check rotation in the pack editor.
