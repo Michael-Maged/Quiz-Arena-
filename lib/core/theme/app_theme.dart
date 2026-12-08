@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'answer_colors.dart';
 import 'medal_colors.dart';
 import 'spacing.dart';
 
@@ -34,6 +35,7 @@ abstract final class AppTheme {
       extensions: [
         spacing,
         brightness == Brightness.dark ? MedalColors.dark : MedalColors.light,
+        brightness == Brightness.dark ? AnswerColors.dark : AnswerColors.light,
       ],
       appBarTheme: AppBarTheme(
         centerTitle: true,
