@@ -113,18 +113,24 @@ Categories still come from `FakeTriviaRepository` (fake data is allowed for Mile
 |------|-------|
 | `phone-{light,dark}-09-setup.png` | Solo: Science & Nature, medium, 15 questions |
 | `phone-{light,dark}-09b-setup-pass-and-play.png` | Pass-and-play with 3 players |
-| `tablet-{light,dark}-09-setup.png` | Tablet: category grid on the left, options and players on the right |
+| `tablet-{light,dark}-09-setup.png` | Tablet, solo: category grid on the left, options on the right |
+| `tablet-{light,dark}-09b-setup-pass-and-play.png` | Tablet, pass-and-play with 3 players |
 | `tablet-landscape-{light,dark}-09-setup.png` | Tablet in landscape, solo |
 
-To make or remake them, run (from the project folder):
+The files in `docs/screenshots/` were taken on the emulator on 8 Dec, so they have a
+status bar like the other screens. The choices were made once on the phone and then
+kept through the switch to tablet size and through a rotation. The pictures are already
+in the Word report (section 4).
+
+The renderer below draws the same screens in a Flutter test. Running it **overwrites**
+the emulator pictures, so only use it if the screen changes. To run it (from the project
+folder):
 
 ```
 flutter test --update-goldens --dart-define=SCREENSHOTS=true test/screenshots/setup_screenshots_test.dart
 ```
 
-- **How they are made:** the real `SetupScreen` is drawn in a Flutter test, with the
+- **How it works:** the real `SetupScreen` is drawn in a Flutter test, with the
   Roboto and Material Icons fonts from the Flutter SDK. Sizes are logical pixels, and
-  match the phone and tablet emulators.
-- **No status bar:** they have none, because they are not taken on a device.
-- **Old files:** `phone-{light,dark}-09-setup-placeholder.png` show the old placeholder.
-  Delete them once the new files exist.
+  match the phone and tablet emulators. These pictures have no status bar.
+- **Old files:** the `phone-{light,dark}-09-setup-placeholder.png` files are deleted.
