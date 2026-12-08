@@ -19,8 +19,8 @@ Status checked on 8 December 2026, on `main` after PR #19.
 
 **What is still missing:**
 
-- Game Setup (Part 2).
-- The mic button on the Setup screen (Home, Question and Arena have it now).
+- The Game Setup screenshots (Part 2: the screen is done, run the renderer in
+  `docs/part-2-ms1-report.md`).
 - The report and the `MS1` tag.
 
 ---
@@ -55,7 +55,7 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 |---|--------|-------|--------|
 | 1 | Splash & Authentication (logo, login, register, forgot password, guest) | Part 1 | ✅ Done |
 | 2 | Home (daily challenge, streak, 4 game modes, mic button) | Part 1 | ✅ Done (PR #17 added the mic) |
-| 3 | Game Setup | Part 2 | ❌ Placeholder |
+| 3 | Game Setup | Part 2 | ✅ Done (phone + tablet layouts, rotation tested) |
 | 4 | Question (+ Pass the phone) | Part 3 | ✅ Done (`p3/milestone-1`) |
 | 5 | Results & Review | Part 3 | ✅ Done (`p3/milestone-1`) |
 | 6 | Arena – Leaderboard tab | Part 4 | ✅ Done (medal colours fixed in PR #16) |
@@ -65,16 +65,15 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 | 7 | Question Packs (list + editor) | Part 5 | ✅ Done (PRs #18, #19) |
 | – | New challenge, Challenge detail | Part 5 | ✅ Done (PR #18) |
 
-**9 of the 10 screens are done.** The missing one (Setup) is the only `PlaceholderPage`
-route left in `lib/app/router.dart`.
+**All 10 screens are done.** No route uses `PlaceholderPage` any more, so it was deleted.
 
 | Rule | Status |
 |------|--------|
 | Light and dark Material 3 themes, saved and restored | ✅ Done (Part 1, PR #10) |
-| No hard-coded colours or text styles in widgets | ✅ Clean: `Colors.`, `Color(0x`, `TextStyle(` and `fontSize:` appear only in `lib/core/theme/` (checked again 8 Dec, after Part 3) |
-| Phone + tablet layouts, rotation keeps state | ✅ On the finished screens; still needed on Setup |
-| Voice commands on the main screens | ⚠️ `VoiceCommandButton` (PR #17) is on Home and Arena; Question has a mic that answers by voice, plus "read aloud"; still missing on Setup (it doesn't exist yet) |
-| Screenshots | ✅ Every finished screen, phone + tablet, light + dark (92 files, see below); Setup still to do |
+| No hard-coded colours or text styles in widgets | ✅ Clean: `Colors.`, `Color(0x`, `TextStyle(` and `fontSize:` appear only in `lib/core/theme/` (checked again 8 Dec, after Parts 2 and 3) |
+| Phone + tablet layouts, rotation keeps state | ✅ On every screen |
+| Voice commands on the main screens | ✅ `VoiceCommandButton` (PR #17) is on Home, Setup and Arena; Question has a mic that answers by voice, plus "read aloud" |
+| Screenshots | ✅ Every screen except Setup, phone + tablet, light + dark (92 files, see below); Setup still to render |
 | Report PDF (code, screenshots, components) | ⚠️ Word draft in `docs/report/Quiz-Arena-MS1-Report.docx`: screenshots, components per layout and the Dart layout code. Still to add: names and IDs, then convert to PDF |
 | Git tag `MS1` | ❌ No tags yet |
 
@@ -101,7 +100,7 @@ route left in `lib/app/router.dart`.
 - **Part 3's screens** (`14` Question, `14b` after 50/50, `14c` answered, `15` Pass the phone,
   `16` Results, `16b` pass-and-play ranking, and `*-landscape-*-14-question`) are also rendered from
   the widgets, at the emulator's pixel sizes, because the running timer can't be frozen on a device.
-- **Still missing from the screenshots:** Setup, once it exists.
+- **Still missing from the screenshots:** Setup (the screen is done; run Part 2's renderer).
 
 ---
 
@@ -114,7 +113,7 @@ Each step is done on its own branch with its own pull request, like before.
 - [x] **Mic button widget**: `VoiceCommandButton` in `lib/core/voice/` (PR #17).
 - [x] Put the mic button on **Home** (PR #17).
 - [ ] Tell the other owners to add it to their main screens' app bar:
-      `actions: const [VoiceCommandButton()]`. Screens: Game Setup (Part 2), Arena (Part 4, done).
+      `actions: const [VoiceCommandButton()]`. Screens: Game Setup (Part 2, done), Arena (Part 4, done).
       Question (Part 3) has its own mic that answers the question instead, so a voice command
       can't leave a match by surprise.
 - [x] Screenshots of Splash, Login, Register, Forgot password, Home and the Profile tab
@@ -125,18 +124,20 @@ Each step is done on its own branch with its own pull request, like before.
 
 ### Part 2 – Networking and Question Supply
 
-- [ ] **Game Setup screen** (`lib/features/setup/views/`), replacing the placeholder in
+- [x] **Game Setup screen** (`lib/features/setup/views/`), replacing the placeholder in
       `lib/app/router.dart`:
   - category list (fake categories are fine for now),
   - difficulty: any / easy / medium / hard,
   - number of questions (5–50),
   - 2–4 player name fields for pass-and-play,
   - "Start" button and the mic button.
-- [ ] **Tablet/landscape layout**: categories on the left, options on the right.
-- [ ] Rotation keeps what the player typed and picked (keep it in the view-model, not the widget).
-- [ ] Only theme colours, text styles and spacing.
-- [ ] Widget test for both layouts.
-- [ ] Screenshots (light + dark, phone + tablet) and the list of components.
+- [x] **Tablet/landscape layout**: categories on the left, options on the right.
+- [x] Rotation keeps what the player typed and picked (keep it in the view-model, not the widget).
+- [x] Only theme colours, text styles and spacing.
+- [x] Widget test for both layouts (`test/features/setup/setup_screen_test.dart`).
+- [ ] Screenshots (light + dark, phone + tablet): renderer ready in
+      `test/screenshots/setup_screenshots_test.dart`, PNGs not made yet.
+- [x] The list of components (`docs/part-2-ms1-report.md`).
 
 ### Part 3 – Game Engine
 
@@ -217,7 +218,7 @@ does them. A suggested owner is given for each, but it is only a suggestion.
 1. Whole team: fill in the "Taken by" column in `README.md` and find the deadline.
 2. ~~Part 1: the mic button widget~~ (done, PR #17).
 3. In parallel:
-   - **Part 2: Game Setup** (with `VoiceCommandButton` in its app bar). ← biggest gap
+   - ~~Part 2: Game Setup (with `VoiceCommandButton` in its app bar)~~ (done; screenshots still to render).
    - ~~Part 3: Question and Results & Review (with a mic on Question)~~ (done, `p3/milestone-1`).
    - ~~Part 4: `VoiceCommandButton` in the Arena app bar; a Leaderboard screenshot with medals~~ (done).
    - Part 5: the remaining screenshots; check rotation in the pack editor.
@@ -236,9 +237,9 @@ does them. A suggested owner is given for each, but it is only a suggestion.
 
 Before tagging, check:
 
-- [ ] No `PlaceholderPage` or `_ComingSoon` is left in the app.
+- [x] No `PlaceholderPage` or `_ComingSoon` is left in the app.
 - [ ] Every screen has a phone and a tablet/landscape layout, and rotating keeps its state.
 - [ ] Every screen looks right in both light and dark themes.
-- [ ] A mic button is on the main screens (Home, Setup, Question, Arena).
+- [x] A mic button is on the main screens (Home, Setup, Question, Arena).
 - [ ] `flutter analyze` shows no issues and `flutter test` passes.
 - [ ] The PDF has the code, screenshots of every page and the components of each layout.

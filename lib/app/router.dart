@@ -14,6 +14,7 @@ import '../features/home/views/home_screen.dart';
 import '../features/packs/views/pack_editor_screen.dart';
 import '../features/packs/views/question_packs_screen.dart';
 import '../features/results/views/results_screen.dart';
+import '../features/setup/views/setup_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
 
@@ -46,7 +47,9 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
         // Part 2
         GoRoute(
           path: Routes.setup,
-          builder: (_, _) => const PlaceholderPage(title: 'Game Setup', owner: 'Part 2'),
+          builder: (_, state) => SetupScreen(
+            mode: SetupScreen.modeFromQuery(state.uri.queryParameters['mode']),
+          ),
         ),
         // Part 3
         GoRoute(
