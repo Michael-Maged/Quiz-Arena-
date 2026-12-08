@@ -185,6 +185,82 @@ void main() {
       expect(_key('setup-wide-layout'), findsOneWidget);
     });
   });
+
+  group('rotation', () {
+    /// Rotating changes the screen size, which swaps the layout.
+    Future<void> rotate(WidgetTester tester, Size size) async {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+    }
+
+    String fieldText(WidgetTester tester, String key) => tester
+        .widget<EditableText>(
+          find.descendant(
+            of: _key(key),
+            matching: find.byType(EditableText),
+            skipOffstage: false,
+          ),
+        )
+        .controller
+        .text;
+
+    bool categorySelected(WidgetTester tester, int id, {required bool wide}) => wide
+        ? tester.widget<CategoryCard>(_key('setup-category-$id')).selected
+        : tester.widget<ChoiceChip>(_key('setup-category-$id')).selected;
+
+    /// What the player picked and typed below, as the current layout shows it.
+    void expectKept(WidgetTester tester, {required bool wide}) {
+      expect(_key(wide ? 'setup-wide-layout' : 'setup-phone-layout'), findsOneWidget);
+      expect(categorySelected(tester, 22, wide: wide), isTrue);
+      expect(categorySelected(tester, 9, wide: wide), isFalse);
+      expect(
+        tester.widget<SegmentedButton<DifficultyOption>>(_key('setup-difficulty')).selected,
+        {DifficultyOption.hard},
+      );
+      expect(tester.widget<Text>(_key('setup-count-value')).data, '50');
+      expect(fieldText(tester, 'setup-player-0'), 'Maya');
+      expect(fieldText(tester, 'setup-player-1'), 'Player 2');
+      expect(fieldText(tester, 'setup-player-2'), 'Player 1');
+    }
+
+    testWidgets('phone → tablet → phone keeps every choice and typed name', (tester) async {
+      final vm = await _pump(tester, query: '?mode=pass');
+
+      // Pick and type on the phone layout.
+      await _tap(tester, _key('setup-category-22'));
+      await _tap(tester, find.text('Hard'));
+      await tester.ensureVisible(_key('setup-count-slider'));
+      await tester.drag(_key('setup-count-slider'), const Offset(1000, 0)); // to the end
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(_key('setup-player-0'));
+      await tester.enterText(_key('setup-player-0'), 'Maya');
+      await tester.pumpAndSettle();
+      await _tap(tester, _key('setup-add-player'));
+      expectKept(tester, wide: false);
+
+      await rotate(tester, _tablet);
+      expectKept(tester, wide: true);
+
+      await rotate(tester, _phone);
+      expectKept(tester, wide: false);
+
+      // Still pass-and-play with the same 3 players.
+      expect(vm.mode, GameMode.passAndPlay);
+      expect(vm.players.map((p) => p.name), ['Maya', 'Player 2', 'Player 1']);
+    });
+
+    testWidgets('a name typed on the tablet survives rotating to the phone', (tester) async {
+      await _pump(tester, size: _tablet, query: '?mode=pass');
+
+      await tester.ensureVisible(_key('setup-player-1'));
+      await tester.enterText(_key('setup-player-1'), 'Omar');
+      await tester.pumpAndSettle();
+
+      await rotate(tester, _phone);
+
+      expect(fieldText(tester, 'setup-player-1'), 'Omar');
+    });
+  });
 }
 
 /// A trivia repository whose categories can't be loaded.
