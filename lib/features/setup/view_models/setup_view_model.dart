@@ -37,9 +37,7 @@ class PlayerEntry {
 /// Everything the player picks or types lives here, not in the widgets, so rotating
 /// the device (which swaps the phone and tablet layouts) loses nothing.
 class SetupViewModel extends ChangeNotifier {
-  SetupViewModel({required TriviaRepository trivia, required AuthRepository auth})
-      : _trivia = trivia,
-        _auth = auth;
+  SetupViewModel({required this._trivia, required this._auth});
 
   static const minQuestions = 5;
   static const maxQuestions = 50;
