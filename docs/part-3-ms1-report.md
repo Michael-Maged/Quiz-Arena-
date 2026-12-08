@@ -3,7 +3,8 @@
 Screen 4, **Question**, and screen 5, **Results & Review**, plus the **Pass the phone** view
 shown between players in pass-and-play.
 
-Copy the sections below into the Milestone 1 Word file. Use the screenshots in
+These sections are in the Milestone 1 Word file (`docs/report/Quiz-Arena-MS1-Report.docx`,
+sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
 `docs/screenshots/` with names starting `*-14-`, `*-14b-`, `*-14c-`, `*-15-`, `*-16-` and `*-16b-`.
 
 ---
