@@ -72,7 +72,7 @@ everything the spec lists for it. Logic, API calls and real data can wait for Mi
 | Phone + tablet layouts, rotation keeps state | ✅ On every screen |
 | Voice commands on the main screens | ✅ `VoiceCommandButton` (PR #17) is on Home, Setup and Arena; Question has a mic that answers by voice, plus "read aloud" |
 | Screenshots | ✅ Every screen, phone + tablet, light + dark (100 files, see below) |
-| Report PDF (code, screenshots, components) | ⚠️ Word draft in `docs/report/Quiz-Arena-MS1-Report.docx`: all 10 screens with their screenshots, components per layout and the Dart layout code (106 pages), names and IDs on the cover and the work of each member in section 6. Still to do: rewrite the descriptions in our own words, fill in group / date, then convert to PDF |
+| Report PDF (code, screenshots, components) | ⚠️ `docs/report/Quiz-Arena-MS1-Report.docx` and the PDF next to it (106 pages): all 10 screens with their screenshots, components per layout, the Dart layout code, names and IDs, and each member's work. Still to do: rewrite the descriptions in our own words, then save the PDF again |
 | Git tag `MS1` | ✅ Created on `main` after PR #28 |
 
 **Screenshots taken on 8 December** (in `docs/screenshots/`, named
