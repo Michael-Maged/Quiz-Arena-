@@ -71,8 +71,8 @@ the only `PlaceholderPage` routes left in `lib/app/router.dart`.
 | No hard-coded colours or text styles in widgets | ✅ Clean: `Colors.`, `Color(0x`, `TextStyle(` and `fontSize:` appear only in `lib/core/theme/` (checked 8 Dec) |
 | Phone + tablet layouts, rotation keeps state | ✅ On the finished screens; still needed on Setup, Question and Results |
 | Voice commands on the main screens | ⚠️ `VoiceCommandButton` exists (PR #17) and is on Home and Arena; still missing on Setup and Question (they don't exist yet) |
-| Screenshots | ⚠️ Taken for every finished screen (32 files, see below); Setup, Question and Results still to do |
-| Report PDF (code, screenshots, components) | ❌ Not started |
+| Screenshots | ✅ Every finished screen, phone + tablet, light + dark (64 files, see below); Setup, Question and Results still to do |
+| Report PDF (code, screenshots, components) | ⚠️ Word draft in `docs/report/Quiz-Arena-MS1-Report.docx`: screenshots, components per layout and the Dart layout code. Still to add: names and IDs, then convert to PDF |
 | Git tag `MS1` | ❌ No tags yet |
 
 **Screenshots taken on 8 December** (in `docs/screenshots/`, named
@@ -86,15 +86,16 @@ the only `PlaceholderPage` routes left in `lib/app/router.dart`.
 | Set | Screens |
 |-----|---------|
 | Phone, light | splash, login, register, forgot password, home, the 4 Arena tabs, setup placeholder |
-| Phone, dark | home, the 4 Arena tabs, setup placeholder |
+| Phone, dark | the same as phone light |
 | Tablet, light | splash, login, register, forgot password, home, the 4 Arena tabs, log-out dialog |
-| Tablet, dark | home, the 4 Arena tabs, home in landscape |
-| All four sets | leaderboard with medals (`*-05b-…-sample-data.png`), rendered with sample players |
+| Tablet, dark | splash, login, register, forgot password, home, the 4 Arena tabs, home in landscape |
+| All four sets | home as a guest (`04b`), Question Packs (`10`), pack editor (`11`), New challenge (`12`), Challenge detail (`13`), leaderboard with medals (`05b`) |
 
-- **Still missing from the screenshots:**
-  - Splash and the auth screens in **dark**. The theme can only be changed while signed in, so pick Dark before logging out.
-  - The **Packs**, **pack editor**, **New challenge** and **Challenge detail** screens.
-  - Setup, Question and Results, once they exist.
+- **Rendered from the widgets instead of the emulator** (logical pixels, no status bar):
+  - New challenge and Challenge detail: they need a signed-in account, and the emulator was a guest.
+  - Dark splash, login and forgot password, and tablet dark register: a guest cannot get back to the auth screens.
+  - Leaderboard with medals: rendered with sample players, because the live board had no scores.
+- **Still missing from the screenshots:** Setup, Question and Results, once they exist.
 
 ---
 
@@ -111,8 +112,8 @@ Each step is done on its own branch with its own pull request, like before.
       Arena (Part 4).
 - [x] Screenshots of Splash, Login, Register, Forgot password, Home and the Profile tab
       (light; Home and Profile also dark; phone + tablet).
-- [ ] Dark screenshots of Splash, Login, Register and Forgot password.
-- [ ] List the components used in each of your layouts (for example `Scaffold`, `AppBar`,
+- [x] Dark screenshots of Splash, Login, Register and Forgot password.
+- [x] List the components used in each of your layouts (done in the Word report, section 4) (for example `Scaffold`, `AppBar`,
       `LayoutBuilder`, `GridView`, `Card`, `TextFormField`, `FilledButton`).
 
 ### Part 2 – Networking and Question Supply
