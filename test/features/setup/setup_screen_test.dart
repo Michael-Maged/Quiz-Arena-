@@ -261,6 +261,83 @@ void main() {
       expect(fieldText(tester, 'setup-player-1'), 'Omar');
     });
   });
+
+  group('validation and Start', () {
+    bool startEnabled(WidgetTester tester) =>
+        tester.widget<ButtonStyleButton>(_key('setup-start')).enabled;
+
+    testWidgets('a repeated name shows an error and disables Start', (tester) async {
+      await _pump(tester, query: '?mode=pass');
+      expect(startEnabled(tester), isTrue);
+
+      await tester.ensureVisible(_key('setup-player-1'));
+      await tester.enterText(_key('setup-player-0'), 'Sara');
+      await tester.enterText(_key('setup-player-1'), 'sara ');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Each player needs a different name'), findsOneWidget);
+      expect(startEnabled(tester), isFalse);
+
+      await tester.enterText(_key('setup-player-1'), 'Omar');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Each player needs a different name'), findsNothing);
+      expect(startEnabled(tester), isTrue);
+    });
+
+    testWidgets('an empty name shows an error and disables Start', (tester) async {
+      await _pump(tester, query: '?mode=pass');
+
+      await tester.ensureVisible(_key('setup-player-0'));
+      await tester.enterText(_key('setup-player-0'), '  ');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Enter a name'), findsOneWidget);
+      expect(startEnabled(tester), isFalse);
+    });
+
+    testWidgets('Add player up to 4, Remove down to 2', (tester) async {
+      final vm = await _pump(tester, query: '?mode=pass');
+
+      // Two players: they can't be removed.
+      expect(
+        tester.widget<IconButton>(_key('setup-remove-player-0')).onPressed,
+        isNull,
+      );
+
+      await _tap(tester, _key('setup-add-player'));
+      await _tap(tester, _key('setup-add-player'));
+      expect(vm.players, hasLength(4));
+      expect(tester.widget<ButtonStyleButton>(_key('setup-add-player')).enabled, isFalse);
+
+      await _tap(tester, _key('setup-remove-player-1'));
+      expect(vm.players, hasLength(3));
+      expect(_key('setup-player-1'), findsNothing);
+      expect(tester.widget<ButtonStyleButton>(_key('setup-add-player')).enabled, isTrue);
+    });
+
+    testWidgets('solo Start opens the game with the choices', (tester) async {
+      await _pump(tester);
+
+      await _tap(tester, _key('setup-category-17'));
+      await _tap(tester, find.text('Easy'));
+      await _tap(tester, _key('setup-start'));
+
+      expect(find.text('GAME solo 17 easy 10 Tester'), findsOneWidget);
+    });
+
+    testWidgets('pass-and-play Start on a tablet sends the players in order', (tester) async {
+      await _pump(tester, size: _tablet, query: '?mode=pass');
+
+      await tester.ensureVisible(_key('setup-player-1'));
+      await tester.enterText(_key('setup-player-0'), 'Maya ');
+      await tester.enterText(_key('setup-player-1'), 'Omar');
+      await tester.pumpAndSettle();
+      await _tap(tester, _key('setup-start'));
+
+      expect(find.text('GAME passAndPlay null null 10 Maya,Omar'), findsOneWidget);
+    });
+  });
 }
 
 /// A trivia repository whose categories can't be loaded.
