@@ -151,9 +151,10 @@ class GameViewModel extends ChangeNotifier {
   double get timeFraction =>
       (timeLeft.inMilliseconds / questionTime.inMilliseconds).clamp(0.0, 1.0);
 
-  bool get _canAct => _state == GameState.playing && _phase == QuestionPhase.showing;
+  /// Whether the current question takes an answer (or a lifeline) right now.
+  bool get canAnswer => _state == GameState.playing && _phase == QuestionPhase.showing;
 
-  bool canUse(Lifeline lifeline) => _canAct && currentPlayer.lifelines.isAvailable(lifeline);
+  bool canUse(Lifeline lifeline) => canAnswer && currentPlayer.lifelines.isAvailable(lifeline);
 
   /// The result of the match, once it is [GameState.finished].
   GameOutcome? get outcome => _outcome;
@@ -223,7 +224,7 @@ class GameViewModel extends ChangeNotifier {
   /// and for an option hidden by 50/50.
   bool answer(int index) {
     final q = currentQuestion;
-    if (!_canAct || q == null) return false;
+    if (!canAnswer || q == null) return false;
     if (index < 0 || index >= q.options.length || _hiddenOptions.contains(index)) {
       return false;
     }
