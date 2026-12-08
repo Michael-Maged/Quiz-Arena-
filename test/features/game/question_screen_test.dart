@@ -1,0 +1,405 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:quiz_arena/app/routes.dart';
+import 'package:quiz_arena/core/contracts/contracts.dart';
+import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
+import 'package:quiz_arena/core/fakes/fake_voice_service.dart';
+import 'package:quiz_arena/core/theme/answer_colors.dart';
+import 'package:quiz_arena/core/theme/app_theme.dart';
+import 'package:quiz_arena/core/voice/voice_settings.dart';
+import 'package:quiz_arena/features/game/models/game_outcome.dart';
+import 'package:quiz_arena/features/game/view_models/game_view_model.dart';
+import 'package:quiz_arena/features/game/views/question_screen.dart';
+import 'package:quiz_arena/features/game/views/widgets/answer_option.dart';
+
+const _phone = Size(390, 844);
+const _phoneLandscape = Size(844, 390);
+const _tablet = Size(800, 1280);
+const _tabletLandscape = Size(1280, 800);
+
+/// A clock the test moves together with `tester.pump`.
+class _Clock {
+  DateTime now = DateTime(2026, 12, 8, 10);
+}
+
+class _Voice extends FakeVoiceService {
+  final spoken = <String>[];
+
+  @override
+  Future<void> speak(String text) async => spoken.add(text);
+}
+
+List<Question> _questions(int count) => [
+      for (var i = 0; i < count; i++)
+        Question(
+          id: 'q$i',
+          text: 'Question number ${i + 1}?',
+          correctAnswer: 'Right ${i + 1}',
+          incorrectAnswers: ['Wrong A${i + 1}', 'Wrong B${i + 1}', 'Wrong C${i + 1}'],
+        ),
+    ];
+
+class _Harness {
+  _Harness(this.clock, this.voice);
+
+  final _Clock clock;
+  final _Voice voice;
+  late GameViewModel vm;
+  GameOutcome? results;
+
+  /// Moves the clock and the test's fake timers forward together.
+  Future<void> wait(WidgetTester tester, Duration duration) async {
+    clock.now = clock.now.add(duration);
+    await tester.pump(duration);
+  }
+
+  int get correctIndex => vm.currentQuestion!.correctIndex;
+  int get wrongIndex => (correctIndex + 1) % 4;
+}
+
+Future<_Harness> _pump(
+  WidgetTester tester, {
+  Size size = _phone,
+  ThemeData? theme,
+  GameMode mode = GameMode.solo,
+  List<String> names = const ['Tester'],
+  int count = 5,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+
+  final harness = _Harness(_Clock(), _Voice());
+  final config = GameConfig(
+    mode: mode,
+    questionCount: count,
+    playerNames: names,
+    presetQuestions: _questions(count),
+  );
+
+  final router = GoRouter(
+    initialLocation: Routes.game,
+    routes: [
+      GoRoute(
+        path: Routes.home,
+        builder: (_, _) => const Scaffold(body: Text('Home page')),
+      ),
+      GoRoute(
+        path: Routes.game,
+        // Like GamePage, but with the test's clock.
+        builder: (_, _) => ChangeNotifierProvider<GameViewModel>(
+          create: (_) => harness.vm = GameViewModel(
+            config: config,
+            trivia: FakeTriviaRepository(),
+            random: Random(3),
+            clock: () => harness.clock.now,
+          )..load(),
+          child: const QuestionScreen(),
+        ),
+      ),
+      GoRoute(
+        path: Routes.results,
+        builder: (_, state) {
+          harness.results = state.extra as GameOutcome?;
+          return const Scaffold(body: Text('Results page'));
+        },
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        Provider<VoiceService>.value(value: harness.voice),
+        Provider<VoiceSettings>.value(value: VoiceSettings()),
+      ],
+      child: MaterialApp.router(theme: theme ?? AppTheme.light, routerConfig: router),
+    ),
+  );
+  await tester.pump(); // questions loaded
+  await tester.pump();
+  return harness;
+}
+
+Finder _option(int i) => find.byKey(ValueKey('answer-option-$i'));
+
+void main() {
+  group('layouts', () {
+    testWidgets('phone: question, timer, score, streak, lifelines and 1 column of options',
+        (tester) async {
+      await _pump(tester);
+
+      expect(find.text('Question 1 / 5'), findsOneWidget);
+      expect(find.text('Question number 1?'), findsOneWidget);
+      expect(find.text('20 s'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.text('Score 0'), findsOneWidget);
+      expect(find.text('Streak 0'), findsOneWidget);
+      expect(find.text('50/50'), findsOneWidget);
+      expect(find.text('Skip'), findsOneWidget);
+      expect(find.byTooltip('Read aloud'), findsOneWidget);
+      expect(find.byTooltip('Answer by voice'), findsOneWidget);
+
+      expect(find.byKey(const ValueKey('options-column')), findsOneWidget);
+      expect(find.byKey(const ValueKey('options-grid')), findsNothing);
+      expect(find.byType(AnswerOption), findsNWidgets(4));
+      // One column: B is under A, same left edge.
+      expect(tester.getTopLeft(_option(1)).dy, greaterThan(tester.getBottomLeft(_option(0)).dy));
+      expect(tester.getTopLeft(_option(1)).dx, tester.getTopLeft(_option(0)).dx);
+    });
+
+    for (final (name, size) in [
+      ('tablet portrait', _tablet),
+      ('tablet landscape', _tabletLandscape),
+      ('phone landscape', _phoneLandscape),
+    ]) {
+      testWidgets('$name: options in a 2×2 grid', (tester) async {
+        await _pump(tester, size: size);
+
+        expect(find.byKey(const ValueKey('options-grid')), findsOneWidget);
+        expect(find.byKey(const ValueKey('options-column')), findsNothing);
+        final a = tester.getTopLeft(_option(0));
+        final b = tester.getTopLeft(_option(1));
+        final c = tester.getTopLeft(_option(2));
+        final d = tester.getTopLeft(_option(3));
+        expect(b.dy, a.dy, reason: 'A and B on the first row');
+        expect(b.dx, greaterThan(a.dx));
+        expect(c.dx, a.dx, reason: 'C under A');
+        expect(c.dy, greaterThan(a.dy));
+        expect(d.dx, b.dx);
+        expect(d.dy, c.dy);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('landscape: the question is left of the grid', (tester) async {
+      await _pump(tester, size: _tabletLandscape);
+      expect(
+        tester.getTopRight(find.byKey(const ValueKey('question-text'))).dx,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('options-grid'))).dx),
+      );
+    });
+
+    testWidgets('dark theme renders on phone and tablet', (tester) async {
+      await _pump(tester, theme: AppTheme.dark);
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = _tabletLandscape;
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('options-grid')), findsOneWidget);
+    });
+  });
+
+  group('playing', () {
+    testWidgets('a correct answer turns green, scores, then the next question comes',
+        (tester) async {
+      final h = await _pump(tester);
+      await h.wait(tester, const Duration(seconds: 8)); // 12 s left
+
+      await tester.tap(_option(h.correctIndex));
+      await tester.pump();
+
+      final card = tester.widget<Card>(
+        find.descendant(of: _option(h.correctIndex), matching: find.byType(Card)),
+      );
+      expect(card.color, AnswerColors.light.correct);
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.text('+210 points'), findsOneWidget);
+      expect(find.text('Score 210'), findsOneWidget);
+      expect(find.text('Streak 1'), findsOneWidget);
+
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      expect(find.text('Question 2 / 5'), findsOneWidget);
+      expect(find.text('20 s'), findsOneWidget);
+    });
+
+    testWidgets('a wrong answer turns red and shows the correct one', (tester) async {
+      final h = await _pump(tester);
+      await tester.tap(_option(h.wrongIndex));
+      await tester.pump();
+
+      Card cardOf(int i) =>
+          tester.widget<Card>(find.descendant(of: _option(i), matching: find.byType(Card)));
+      expect(cardOf(h.wrongIndex).color, AnswerColors.light.wrong);
+      expect(cardOf(h.correctIndex).color, AnswerColors.light.correct);
+      expect(find.text('Wrong answer. 0 points'), findsOneWidget);
+
+      // A second tap does nothing.
+      await tester.tap(_option(h.correctIndex), warnIfMissed: false);
+      await tester.pump();
+      expect(find.text('Score 0'), findsOneWidget);
+    });
+
+    testWidgets('the countdown runs, and time running out counts as wrong', (tester) async {
+      final h = await _pump(tester);
+      await h.wait(tester, const Duration(seconds: 15));
+      expect(find.text('5 s'), findsOneWidget);
+
+      await h.wait(tester, const Duration(seconds: 5));
+      expect(find.text("Time's up! 0 points"), findsOneWidget);
+      expect(h.vm.currentPlayer.answers.single.chosenAnswer, isNull);
+    });
+
+    testWidgets('50/50 hides two wrong options and is then greyed out', (tester) async {
+      await _pump(tester);
+      await tester.tap(find.text('50/50'));
+      await tester.pump();
+
+      final hidden = tester
+          .widgetList<AnswerOption>(find.byType(AnswerOption))
+          .where((o) => o.state == AnswerOptionState.hidden)
+          .toList();
+      expect(hidden, hasLength(2));
+      expect(hidden.map((o) => o.text), isNot(contains('Right 1')));
+      final button = tester.widget<OutlinedButton>(
+        find.byKey(const ValueKey('lifeline-fifty-fifty')),
+      );
+      expect(button.onPressed, isNull);
+    });
+
+    testWidgets('Skip moves on at once and is then greyed out', (tester) async {
+      await _pump(tester);
+      await tester.tap(find.text('Skip'));
+      await tester.pump();
+
+      expect(find.text('Question 2 / 5'), findsOneWidget);
+      final button = tester.widget<OutlinedButton>(find.byKey(const ValueKey('lifeline-skip')));
+      expect(button.onPressed, isNull);
+    });
+
+    testWidgets('read aloud speaks the question and its options', (tester) async {
+      final h = await _pump(tester);
+      await tester.tap(find.byTooltip('Read aloud'));
+      await tester.pump();
+      expect(h.voice.spoken.single, startsWith('Question: Question number 1?. A: '));
+    });
+
+    testWidgets('the mic answers with the letter that was heard', (tester) async {
+      final h = await _pump(tester);
+      h.voice.nextHeard = const ['a', 'b', 'c', 'd'][h.correctIndex];
+      await tester.tap(find.byTooltip('Answer by voice'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(h.vm.currentPlayer.correctCount, 1);
+    });
+
+    testWidgets('the mic says sorry when the answer is not understood', (tester) async {
+      final h = await _pump(tester);
+      h.voice.nextHeard = 'banana';
+      await tester.tap(find.byTooltip('Answer by voice'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('Sorry, say A, B, C or D'), findsOneWidget);
+      expect(h.voice.spoken, contains('Sorry, say A, B, C or D'));
+      expect(h.vm.currentPlayer.answers, isEmpty);
+    });
+  });
+
+  group('rotation', () {
+    testWidgets('keeps the question, score, streak and time left', (tester) async {
+      final h = await _pump(tester);
+      await tester.tap(_option(h.correctIndex));
+      await tester.pump();
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      await h.wait(tester, const Duration(seconds: 7)); // 13 s left on question 2
+      await tester.tap(find.text('50/50'));
+      await tester.pump();
+
+      final vm = h.vm;
+      expect(find.text('Question 2 / 5'), findsOneWidget);
+      expect(find.text('Score 250'), findsOneWidget);
+      expect(find.text('13 s'), findsOneWidget);
+
+      // Rotate to landscape: the grid appears, everything else stays.
+      tester.view.physicalSize = _phoneLandscape;
+      await tester.pump();
+      expect(find.byKey(const ValueKey('options-grid')), findsOneWidget);
+      expect(identical(h.vm, vm), isTrue, reason: 'the view-model is not re-created');
+      expect(find.text('Question 2 / 5'), findsOneWidget);
+      expect(find.text('Score 250'), findsOneWidget);
+      expect(find.text('Streak 1'), findsOneWidget);
+      expect(find.text('13 s'), findsOneWidget);
+      expect(
+        tester
+            .widgetList<AnswerOption>(find.byType(AnswerOption))
+            .where((o) => o.state == AnswerOptionState.hidden),
+        hasLength(2),
+      );
+
+      // And back: the timer kept running from the same deadline.
+      await h.wait(tester, const Duration(seconds: 3));
+      tester.view.physicalSize = _phone;
+      await tester.pump();
+      expect(find.byKey(const ValueKey('options-column')), findsOneWidget);
+      expect(find.text('10 s'), findsOneWidget);
+      expect(find.text('Question 2 / 5'), findsOneWidget);
+    });
+  });
+
+  group('pass-and-play', () {
+    testWidgets('hides the question between players, then the next player plays',
+        (tester) async {
+      final h = await _pump(tester, mode: GameMode.passAndPlay, names: ['Sara', 'Omar'], count: 1);
+      expect(find.text("Sara's turn"), findsOneWidget);
+
+      await tester.tap(_option(h.correctIndex));
+      await tester.pump();
+      await h.wait(tester, const Duration(milliseconds: 1500));
+
+      expect(find.text('Pass the phone to Omar'), findsOneWidget);
+      expect(find.text('Player 2 of 2'), findsOneWidget);
+      expect(find.byType(AnswerOption), findsNothing);
+      expect(find.text('Question number 1?'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('pass-phone-ready')));
+      await tester.pump();
+      expect(find.text("Omar's turn"), findsOneWidget);
+      expect(find.text('Score 0'), findsOneWidget);
+      expect(find.text('Question 1 / 1'), findsOneWidget);
+    });
+  });
+
+  group('leaving and finishing', () {
+    testWidgets('the last answer opens Results with the outcome', (tester) async {
+      final h = await _pump(tester, count: 1);
+      await tester.tap(_option(h.correctIndex));
+      await tester.pump();
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(seconds: 1)); // page transition
+
+      expect(find.text('Results page'), findsOneWidget);
+      expect(h.results, isNotNull);
+      expect(h.results!.results.single.correctCount, 1);
+    });
+
+    testWidgets('closing during a match asks "Leave the game?" first', (tester) async {
+      await _pump(tester);
+      await tester.tap(find.byTooltip('Leave the game'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Leave the game?'), findsOneWidget);
+
+      await tester.tap(find.text('Keep playing'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Leave the game?'), findsNothing);
+      expect(find.text('Question 1 / 5'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Leave the game'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Leave'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Home page'), findsOneWidget);
+    });
+  });
+}
