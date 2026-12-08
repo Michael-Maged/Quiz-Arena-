@@ -137,7 +137,7 @@ class CategoryGrid extends StatelessWidget {
 
   /// A card is at most this wide; the grid fits as many columns as it can.
   static const tileMaxWidth = 220.0;
-  static const tileAspectRatio = 1.6;
+  static const tileAspectRatio = 1.4;
 
   final SetupViewModel vm;
 
