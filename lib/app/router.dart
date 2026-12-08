@@ -9,9 +9,11 @@ import '../features/auth/views/splash_screen.dart';
 import '../features/challenges/views/challenge_detail_screen.dart';
 import '../features/challenges/views/new_challenge_screen.dart';
 import '../features/game/game_providers.dart';
+import '../features/game/models/game_outcome.dart';
 import '../features/home/views/home_screen.dart';
 import '../features/packs/views/pack_editor_screen.dart';
 import '../features/packs/views/question_packs_screen.dart';
+import '../features/results/views/results_screen.dart';
 import 'placeholder_page.dart';
 import 'routes.dart';
 
@@ -56,8 +58,10 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
         ),
         GoRoute(
           path: Routes.results,
-          builder: (_, _) =>
-              const PlaceholderPage(title: 'Results & Review', owner: 'Part 3'),
+          builder: (_, state) {
+            final extra = state.extra;
+            return ResultsPage(outcome: extra is GameOutcome ? extra : null);
+          },
         ),
         // Part 4
         GoRoute(
