@@ -11,6 +11,7 @@ import '../logic/player_progress.dart';
 import '../logic/scoring.dart';
 import '../models/game_outcome.dart';
 import '../models/game_question.dart';
+import '../repositories/match_repository.dart';
 
 /// Runs one match: the questions, the timer, the scores, the lifelines and the
 /// pass-and-play turns. Owner: Part 3.
@@ -26,6 +27,9 @@ class GameViewModel extends ChangeNotifier {
   GameViewModel({
     required this.config,
     required this._trivia,
+    required this._matches,
+    required this._scores,
+    required this._challenges,
     this.playerUid,
     String? playerName,
     Random? random,
@@ -58,6 +62,19 @@ class GameViewModel extends ChangeNotifier {
   final Duration tickInterval;
 
   final TriviaRepository _trivia;
+
+  /// Saves the finished match (`matches` / `match_answers`).
+  // ignore: unused_field, used by the finish pipeline (next steps).
+  final MatchRepository _matches;
+
+  /// Queues a solo or daily score for the leaderboards (Part 4).
+  // ignore: unused_field, used by the finish pipeline (next steps).
+  final ScoreSubmitter _scores;
+
+  /// Sends the result of a friend challenge (Part 5).
+  // ignore: unused_field, used by the finish pipeline (next steps).
+  final ChallengeRepository _challenges;
+
   final Random _random;
   final DateTime Function() _now;
   final String Function() _newMatchId;

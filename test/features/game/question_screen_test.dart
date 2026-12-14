@@ -16,6 +16,8 @@ import 'package:quiz_arena/features/game/view_models/game_view_model.dart';
 import 'package:quiz_arena/features/game/views/question_screen.dart';
 import 'package:quiz_arena/features/game/views/widgets/answer_option.dart';
 
+import 'game_test_deps.dart';
+
 const _phone = Size(390, 844);
 const _phoneLandscape = Size(844, 390);
 const _tablet = Size(800, 1280);
@@ -74,6 +76,7 @@ Future<_Harness> _pump(
   addTearDown(tester.view.reset);
 
   final harness = _Harness(_Clock(), _Voice());
+  final deps = GameTestDeps();
   final config = GameConfig(
     mode: mode,
     questionCount: count,
@@ -95,6 +98,9 @@ Future<_Harness> _pump(
           create: (_) => harness.vm = GameViewModel(
             config: config,
             trivia: FakeTriviaRepository(),
+            matches: deps.matches,
+            scores: deps.scores,
+            challenges: deps.challenges,
             random: Random(3),
             clock: () => harness.clock.now,
           )..load(),

@@ -7,6 +7,8 @@ import 'package:quiz_arena/features/game/logic/game_state.dart';
 import 'package:quiz_arena/features/game/logic/lifelines.dart';
 import 'package:quiz_arena/features/game/view_models/game_view_model.dart';
 
+import 'game_test_deps.dart';
+
 /// A clock the test moves by hand.
 class _Clock {
   DateTime now = DateTime(2026, 12, 8, 10);
@@ -60,6 +62,7 @@ void main() {
     List<Question>? preset,
     int count = 5,
   }) {
+    final deps = GameTestDeps();
     final vm = GameViewModel(
       config: GameConfig(
         mode: mode,
@@ -68,6 +71,9 @@ void main() {
         presetQuestions: preset,
       ),
       trivia: trivia,
+      matches: deps.matches,
+      scores: deps.scores,
+      challenges: deps.challenges,
       playerUid: 'uid-1',
       random: Random(1),
       clock: () => clock.now,

@@ -1,9 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:quiz_arena/app/app_dependencies.dart';
 import 'package:quiz_arena/app/providers.dart';
+import 'package:quiz_arena/core/contracts/contracts.dart';
 import 'package:quiz_arena/core/database/app_database.dart';
 import 'package:quiz_arena/features/game/data_sources/match_tables.dart';
 import 'package:quiz_arena/features/game/game_providers.dart';
+import 'package:quiz_arena/features/game/repositories/match_repository.dart';
 import 'package:quiz_arena/features/history/repositories/match_history_repository_impl.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -53,5 +57,30 @@ void main() {
       expect(await history.playedDays(playerUid: 'uid-1'), isEmpty);
       expect(await history.accuracyByCategory(playerUid: 'uid-1'), isEmpty);
     });
+  });
+
+  testWidgets('the app\'s providers give GamePage its match, score and challenge deps',
+      (tester) async {
+    // Like test/app_smoke_test.dart: Part 4's SyncTriggers start a sync (which opens
+    // the database) as soon as the providers are built, so the test lets it settle.
+    final deps = _deps();
+    late BuildContext context;
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: buildProviders(deps),
+        child: Builder(
+          builder: (c) {
+            context = c;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(context.read<MatchRepository>(), isA<MatchRepository>());
+    expect(context.read<ScoreSubmitter>(), isA<ScoreSubmitter>());
+    expect(context.read<ChallengeRepository>(), isA<ChallengeRepository>());
   });
 }

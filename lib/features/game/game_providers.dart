@@ -5,18 +5,21 @@ import 'package:provider/single_child_widget.dart';
 import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
 import 'data_sources/match_tables.dart';
+import 'repositories/match_repository.dart';
 import 'view_models/game_view_model.dart';
 import 'views/question_screen.dart';
 
-/// Part 3's providers.
+/// Part 3's providers: the [MatchRepository] that saves and loads finished matches.
 ///
-/// Registers Part 3's tables (`matches`, `match_answers`) on `deps.database`. In
+/// Also registers Part 3's tables (`matches`, `match_answers`) on `deps.database`. In
 /// `buildProviders` this runs after Part 1's `players` and Part 2's tables, and before
 /// Part 5's and Part 4's tables, because the database is opened only after every part
 /// has registered its tables.
 List<SingleChildWidget> gameProviders(AppDependencies deps) {
   deps.database.registerTables(matchTables);
-  return [];
+  return [
+    Provider<MatchRepository>.value(value: MatchRepository(deps.database)),
+  ];
 }
 
 /// The match played when `/game` is opened without a [GameConfig].
@@ -39,6 +42,9 @@ class GamePage extends StatelessWidget {
         return GameViewModel(
           config: config ?? defaultGameConfig,
           trivia: context.read<TriviaRepository>(),
+          matches: context.read<MatchRepository>(),
+          scores: context.read<ScoreSubmitter>(),
+          challenges: context.read<ChallengeRepository>(),
           playerUid: player?.uid,
           playerName: player?.nickname,
         )..load();
