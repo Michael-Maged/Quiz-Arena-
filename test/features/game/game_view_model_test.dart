@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quiz_arena/core/contracts/contracts.dart';
+import 'package:quiz_arena/core/fakes/fake_challenge_repository.dart';
 import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
 import 'package:quiz_arena/features/game/logic/game_state.dart';
 import 'package:quiz_arena/features/game/logic/lifelines.dart';
@@ -71,6 +72,24 @@ class _Scores implements ScoreSubmitter {
   }
 }
 
+/// Counts every challenge result sent (the shared fake doesn't), can fail, and
+/// notes whether the match was already saved when its result was sent.
+class _Challenges implements ChallengeRepository {
+  _Challenges(this._matches, {this.fail = false});
+
+  final MatchRepository _matches;
+  final bool fail;
+  final sent = <(String, MatchResult)>[];
+  final savedBeforeSend = <bool>[];
+
+  @override
+  Future<void> submitChallengeResult(String challengeId, MatchResult result) async {
+    sent.add((challengeId, result));
+    savedBeforeSend.add(await _matches.loadMatch(result.matchId) != null);
+    if (fail) throw Exception('offline');
+  }
+}
+
 List<Question> _questions(int count, {Difficulty difficulty = Difficulty.medium}) => [
       for (var i = 0; i < count; i++)
         Question(
@@ -104,6 +123,8 @@ void main() {
     String? playerUid = 'uid-1',
     MatchRepository? matches,
     ScoreSubmitter? scores,
+    ChallengeRepository? challenges,
+    String matchId = 'match-1',
     bool autoDispose = true,
   }) {
     final vm = GameViewModel(
@@ -118,11 +139,11 @@ void main() {
       trivia: trivia,
       matches: matches ?? deps.matches,
       scores: scores ?? deps.scores,
-      challenges: deps.challenges,
+      challenges: challenges ?? deps.challenges,
       playerUid: playerUid,
       random: Random(1),
       clock: () => clock.now,
-      newMatchId: () => 'match-1',
+      newMatchId: () => matchId,
       // The test drives the time with checkTime(); the real ticker stays quiet.
       tickInterval: const Duration(hours: 1),
     );
@@ -684,6 +705,183 @@ void main() {
 
       expect(vm.saveFailed, isTrue);
       expect(vm.submitFailed, isTrue);
+    });
+  });
+
+  group('finish pipeline: challenge result', () {
+    late _Scores scores;
+    late _Challenges challenges;
+
+    setUp(() {
+      scores = _Scores(deps.matches);
+      challenges = _Challenges(deps.matches);
+    });
+
+    Future<GameViewModel> play(GameViewModel vm) async {
+      await vm.load();
+      while (vm.state != GameState.finished) {
+        if (vm.state == GameState.passingPhone) vm.ready();
+        vm.answer(correctIndex(vm));
+        next(vm);
+      }
+      return vm;
+    }
+
+    GameViewModel challenge({
+      MatchRepository? matches,
+      ChallengeRepository? repository,
+      String matchId = 'match-1',
+      bool autoDispose = true,
+    }) =>
+        create(
+          mode: GameMode.challenge,
+          challengeId: 'challenge-1',
+          preset: _questions(2),
+          matches: matches,
+          scores: scores,
+          challenges: repository ?? challenges,
+          matchId: matchId,
+          autoDispose: autoDispose,
+        );
+
+    test('a challenge sends its result once, after saving, and submits no score', () async {
+      final vm = await play(challenge());
+      await vm.finishPipeline;
+
+      expect(challenges.sent, hasLength(1));
+      final (challengeId, result) = challenges.sent.single;
+      expect(challengeId, 'challenge-1');
+      expect(result, same(vm.outcome!.results.single));
+      expect(challenges.savedBeforeSend, [isTrue]);
+      expect(scores.submitted, isEmpty);
+      expect(vm.challengeSubmitFailed, isFalse);
+    });
+
+    test('solo, daily, pack and pass-and-play never send a challenge result', () async {
+      final games = [
+        create(preset: _questions(1), scores: scores, challenges: challenges, matchId: 'a'),
+        create(
+          mode: GameMode.daily,
+          preset: _questions(1),
+          scores: scores,
+          challenges: challenges,
+          matchId: 'b',
+        ),
+        create(
+          mode: GameMode.pack,
+          packId: 'pack-1',
+          preset: _questions(1),
+          scores: scores,
+          challenges: challenges,
+          matchId: 'c',
+        ),
+        // Even with a challenge id: pass-and-play players are guests.
+        create(
+          mode: GameMode.passAndPlay,
+          names: const ['Sara', 'Omar'],
+          challengeId: 'challenge-1',
+          preset: _questions(1),
+          scores: scores,
+          challenges: challenges,
+          matchId: 'd',
+        ),
+      ];
+      for (final vm in games) {
+        await (await play(vm)).finishPipeline;
+      }
+
+      expect(challenges.sent, isEmpty);
+      expect(await deps.database.run((db) => db.query('matches')), hasLength(4));
+    });
+
+    test('ticks and actions after the end do not send it again', () async {
+      final vm = await play(challenge());
+      await vm.finishPipeline;
+
+      for (var i = 0; i < 5; i++) {
+        clock.advance(const Duration(seconds: 30));
+        vm.checkTime();
+      }
+      vm.answer(0);
+      vm.skip();
+      vm.ready();
+      vm.start();
+      await vm.finishPipeline;
+
+      expect(challenges.sent, hasLength(1));
+    });
+
+    test('a failed send sets the flag, keeps the match saved and does not crash', () async {
+      final vm = await play(challenge(repository: _Challenges(deps.matches, fail: true)));
+      var notified = 0;
+      vm.addListener(() => notified++);
+
+      await vm.finishPipeline;
+
+      expect(vm.challengeSubmitFailed, isTrue);
+      expect(vm.saveFailed, isFalse);
+      expect(await deps.matches.loadMatch('match-1'), isNotNull);
+      expect(vm.state, GameState.finished);
+      expect(notified, 1);
+    });
+
+    test('a second attempt at the same challenge is refused; that match stays saved',
+        () async {
+      final shared = FakeChallengeRepository();
+
+      final first = await play(challenge(repository: shared, matchId: 'match-1'));
+      await first.finishPipeline;
+      final second = await play(challenge(repository: shared, matchId: 'match-2'));
+      await second.finishPipeline;
+
+      expect(first.challengeSubmitFailed, isFalse);
+      expect(second.challengeSubmitFailed, isTrue);
+      expect(second.saveFailed, isFalse);
+      expect(await deps.matches.loadMatch('match-2'), isNotNull);
+      // Only the first attempt counts.
+      expect(shared.results['challenge-1']!.matchId, 'match-1');
+    });
+
+    test('a failed save still sends the challenge result', () async {
+      final vm = await play(challenge(matches: _Matches(deps.database, fail: true)));
+      await vm.finishPipeline;
+
+      expect(vm.saveFailed, isTrue);
+      expect(challenges.sent, hasLength(1));
+      expect(vm.challengeSubmitFailed, isFalse);
+    });
+
+    test('disposing right after the last answer still sends it', () async {
+      final vm = challenge(autoDispose: false);
+      await vm.load();
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.dispose();
+
+      await vm.finishPipeline;
+
+      expect(challenges.sent, hasLength(1));
+      expect(await deps.matches.loadMatch('match-1'), isNotNull);
+    });
+
+    test('after dispose, a failed send is recorded without notifying', () async {
+      final vm = challenge(
+        repository: _Challenges(deps.matches, fail: true),
+        autoDispose: false,
+      );
+      await vm.load();
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.answer(correctIndex(vm));
+      next(vm);
+      vm.dispose();
+
+      // notifyListeners() after dispose would throw here.
+      await vm.finishPipeline;
+
+      expect(vm.challengeSubmitFailed, isTrue);
     });
   });
 }

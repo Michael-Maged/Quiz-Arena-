@@ -70,7 +70,6 @@ class GameViewModel extends ChangeNotifier {
   final ScoreSubmitter _scores;
 
   /// Sends the result of a friend challenge (Part 5).
-  // ignore: unused_field, used by the finish pipeline (next steps).
   final ChallengeRepository _challenges;
 
   final Random _random;
@@ -106,6 +105,7 @@ class GameViewModel extends ChangeNotifier {
   Future<void>? _finishPipeline;
   bool _saveFailed = false;
   bool _submitFailed = false;
+  bool _challengeSubmitFailed = false;
   bool _disposed = false;
 
   // ---------------------------------------------------------------- state
@@ -178,8 +178,9 @@ class GameViewModel extends ChangeNotifier {
   GameOutcome? get outcome => _outcome;
 
   /// Saving the match and submitting its score, started once when the match
-  /// finishes; `null` before that. It never fails: errors end up in [saveFailed]
-  /// and [submitFailed]. Tests (and anything else) can await it.
+  /// finishes; `null` before that. It never fails: errors end up in [saveFailed],
+  /// [submitFailed] and [challengeSubmitFailed]. Tests (and anything else) can
+  /// await it.
   Future<void>? get finishPipeline => _finishPipeline;
 
   /// `true` if the finished match could not be saved on this device.
@@ -187,6 +188,10 @@ class GameViewModel extends ChangeNotifier {
 
   /// `true` if the score could not be queued for the leaderboards.
   bool get submitFailed => _submitFailed;
+
+  /// `true` if a friend challenge's result could not be sent, for example because
+  /// the challenge was already played (only the first attempt counts).
+  bool get challengeSubmitFailed => _challengeSubmitFailed;
 
   /// What "read aloud" says: "Question: ... A: ... B: ... C: ... D: ...".
   /// Options hidden by 50/50 are left out.
@@ -416,16 +421,20 @@ class GameViewModel extends ChangeNotifier {
     _finishPipeline ??= _runFinishPipeline(_outcome!);
   }
 
-  /// After a match: save it, then queue the score for the leaderboards.
+  /// After a match: save it, queue the score for the leaderboards, then send a
+  /// friend challenge's result.
   ///
   /// - Runs **once** per match: [_finish] can only happen once (the state machine
   ///   refuses `finished → finished`), and [_finishPipeline] is only set once.
-  /// - Each step has its own `try`: a failed save still submits the score, and a
-  ///   failed submit leaves the saved match saved. Nothing is thrown.
+  /// - Each step has its own `try`: a failed save still submits the score and the
+  ///   challenge result, and a failed submit leaves the saved match saved. Nothing
+  ///   is thrown.
   /// - Keeps going after [dispose] (the screen leaves for Results at once), but
   ///   only notifies listeners while the view-model is alive.
   /// - Only solo and daily scores of a signed-in player are submitted; pass-and-play
   ///   players are guests, and challenge and pack scores don't go to the boards.
+  /// - A challenge result is sent whenever the config has a `challengeId` (never
+  ///   for pass-and-play), signed in or not, as the plan says.
   Future<void> _runFinishPipeline(GameOutcome outcome) async {
     try {
       await _matches.saveMatch(outcome);
@@ -447,7 +456,19 @@ class GameViewModel extends ChangeNotifier {
       }
     }
 
-    if ((_saveFailed || _submitFailed) && !_disposed) notifyListeners();
+    final challengeId = outcome.config.challengeId;
+    final passAndPlay = outcome.isPassAndPlay || outcome.config.mode == GameMode.passAndPlay;
+    if (challengeId != null && !passAndPlay) {
+      try {
+        await _challenges.submitChallengeResult(challengeId, result);
+      } catch (error) {
+        _challengeSubmitFailed = true;
+        debugPrint('Could not send the result of challenge $challengeId: $error');
+      }
+    }
+
+    final failed = _saveFailed || _submitFailed || _challengeSubmitFailed;
+    if (failed && !_disposed) notifyListeners();
   }
 
   @override
