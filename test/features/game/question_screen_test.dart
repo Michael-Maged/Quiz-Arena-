@@ -50,6 +50,7 @@ class _Harness {
 
   final _Clock clock;
   final _Voice voice;
+  final deps = GameTestDeps.inMemory();
   late GameViewModel vm;
   GameOutcome? results;
 
@@ -76,7 +77,7 @@ Future<_Harness> _pump(
   addTearDown(tester.view.reset);
 
   final harness = _Harness(_Clock(), _Voice());
-  final deps = GameTestDeps();
+  final deps = harness.deps;
   final config = GameConfig(
     mode: mode,
     questionCount: count,
@@ -384,6 +385,13 @@ void main() {
       expect(find.text('Results page'), findsOneWidget);
       expect(h.results, isNotNull);
       expect(h.results!.results.single.correctCount, 1);
+
+      // The finished match was saved. This player has no uid (not signed in),
+      // so no score goes to the leaderboards.
+      await h.vm.finishPipeline;
+      final matches = h.deps.matches as InMemoryMatchRepository;
+      expect(matches.saved[h.results!.matchId], same(h.results));
+      expect(h.deps.scores.submitted, isEmpty);
     });
 
     testWidgets('closing during a match asks "Leave the game?" first', (tester) async {
