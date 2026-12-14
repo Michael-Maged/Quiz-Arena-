@@ -4,12 +4,20 @@ import 'package:provider/single_child_widget.dart';
 
 import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
+import 'data_sources/match_tables.dart';
 import 'view_models/game_view_model.dart';
 import 'views/question_screen.dart';
 
-/// Part 3's providers. Register Part 3's tables (matches, match_answers) on
-/// `deps.database` here.
-List<SingleChildWidget> gameProviders(AppDependencies deps) => [];
+/// Part 3's providers.
+///
+/// Registers Part 3's tables (`matches`, `match_answers`) on `deps.database`. In
+/// `buildProviders` this runs after Part 1's `players` and Part 2's tables, and before
+/// Part 5's and Part 4's tables, because the database is opened only after every part
+/// has registered its tables.
+List<SingleChildWidget> gameProviders(AppDependencies deps) {
+  deps.database.registerTables(matchTables);
+  return [];
+}
 
 /// The match played when `/game` is opened without a [GameConfig].
 const defaultGameConfig = GameConfig(mode: GameMode.solo, questionCount: 10);
