@@ -4,6 +4,8 @@ import 'package:quiz_arena/core/fakes/fake_auth_repository.dart';
 import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
 import 'package:quiz_arena/features/setup/view_models/setup_view_model.dart';
 
+import 'fake_offline_trivia.dart';
+
 /// A trivia repository whose categories can't be loaded.
 class _OfflineTrivia extends FakeTriviaRepository {
   @override
@@ -161,6 +163,133 @@ void main() {
       expect(config.difficulty, isNull);
       expect(config.categoryId, isNull);
       expect(config.playerNames, ['Maya', 'Player 2', 'Player 1']);
+    });
+  });
+
+  group('offline categories', () {
+    test('online: plain names, not offline', () async {
+      final vm = _vm();
+      await vm.loadCategories();
+
+      expect(vm.offline, isFalse);
+      expect(vm.categoryLabel(FakeTriviaRepository.categories.first), 'General Knowledge');
+      expect(vm.anyCategoryLabel, 'Any category');
+    });
+
+    test('offline: "(32 offline)" next to each name, and the total on Any', () async {
+      final vm = _vm(trivia: FakeOfflineTrivia());
+      await vm.loadCategories();
+
+      expect(vm.offline, isTrue);
+      expect(vm.categories, [FakeOfflineTrivia.science, FakeOfflineTrivia.history]);
+      expect(vm.categoryLabel(FakeOfflineTrivia.science), 'Science & Nature (32 offline)');
+      expect(vm.categoryLabel(FakeOfflineTrivia.history), 'History (10 offline)');
+      expect(vm.anyCategoryLabel, 'Any category (42 offline)');
+    });
+
+    test('internet back: loading again (as Setup does when it opens) shows everything',
+        () async {
+      final trivia = FakeOfflineTrivia();
+      final vm = _vm(trivia: trivia);
+      await vm.loadCategories();
+
+      trivia.offlineQuestionCounts = null; // the internet is back
+      await vm.loadCategories(force: true);
+
+      expect(vm.offline, isFalse);
+      expect(vm.categories, FakeTriviaRepository.categories);
+    });
+
+    test('internet lost: loading again shows only the saved categories', () async {
+      final trivia = FakeOfflineTrivia()..offlineQuestionCounts = null;
+      final vm = _vm(trivia: trivia);
+      await vm.loadCategories();
+
+      trivia.offlineQuestionCounts = {17: 32, 23: 10}; // airplane mode
+      await vm.loadCategories(force: true);
+
+      expect(vm.offline, isTrue);
+      expect(vm.categories, [FakeOfflineTrivia.science, FakeOfflineTrivia.history]);
+    });
+
+    test('a picked category that is not saved offline goes back to Any', () async {
+      final trivia = FakeOfflineTrivia()..offlineQuestionCounts = null;
+      final vm = _vm(trivia: trivia);
+      await vm.loadCategories();
+      vm.selectCategory(21); // Sports: nothing saved
+
+      trivia.offlineQuestionCounts = {17: 32, 23: 10}; // internet lost
+      await vm.loadCategories(force: true);
+
+      expect(vm.categoryId, isNull);
+    });
+  });
+
+  group('voice commands', () {
+    test('"ten questions" sets the count', () {
+      final vm = _vm()..setQuestionCount(30);
+
+      final reply = vm.applyVoiceCommand('ten questions')!;
+
+      expect(vm.questionCount, 10);
+      expect(reply, (message: '10 questions', start: false));
+    });
+
+    test('"hard" sets the difficulty', () {
+      final vm = _vm();
+
+      final reply = vm.applyVoiceCommand('hard')!;
+
+      expect(vm.difficulty, DifficultyOption.hard);
+      expect(reply.message, 'Hard');
+    });
+
+    test('"start" starts when everything is valid', () {
+      final vm = _vm();
+
+      expect(vm.applyVoiceCommand('start'), (message: 'Starting', start: true));
+    });
+
+    test('"start" with a repeated player name does not start', () {
+      final vm = _vm()..open(GameMode.passAndPlay);
+      vm.setPlayerName(vm.players.last.id, 'Player 1');
+
+      final reply = vm.applyVoiceCommand('start')!;
+
+      expect(reply.start, isFalse);
+      expect(reply.message, contains("Can't start yet"));
+    });
+
+    test('several at once: "twenty hard questions, start"', () {
+      final vm = _vm();
+
+      final reply = vm.applyVoiceCommand('twenty hard questions, start')!;
+
+      expect(vm.questionCount, 20);
+      expect(vm.difficulty, DifficultyOption.hard);
+      expect(reply, (message: 'Hard, 20 questions, Starting', start: true));
+    });
+
+    test('a number out of 5–50 changes nothing and says the limits', () {
+      final vm = _vm();
+
+      final reply = vm.applyVoiceCommand('three hard questions')!;
+
+      expect(vm.questionCount, SetupViewModel.defaultQuestions);
+      expect(vm.difficulty, DifficultyOption.any, reason: 'nothing applied');
+      expect(reply.message, 'Say a number from 5 to 50');
+    });
+
+    test('"pass and play" switches the mode', () {
+      final vm = _vm();
+
+      vm.applyVoiceCommand('pass and play');
+
+      expect(vm.mode, GameMode.passAndPlay);
+    });
+
+    test('not a Setup command → null', () {
+      expect(_vm().applyVoiceCommand('open the leaderboard'), isNull);
     });
   });
 }

@@ -8,11 +8,13 @@ import 'package:quiz_arena/core/fakes/fake_auth_repository.dart';
 import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
 import 'package:quiz_arena/core/fakes/fake_voice_service.dart';
 import 'package:quiz_arena/core/theme/app_theme.dart';
-import 'package:quiz_arena/core/voice/voice_command_button.dart';
 import 'package:quiz_arena/core/voice/voice_settings.dart';
 import 'package:quiz_arena/features/setup/view_models/setup_view_model.dart';
 import 'package:quiz_arena/features/setup/views/setup_screen.dart';
 import 'package:quiz_arena/features/setup/views/setup_sections.dart';
+import 'package:quiz_arena/features/setup/views/setup_voice_button.dart';
+
+import 'fake_offline_trivia.dart';
 
 const _phone = Size(400, 900);
 const _tablet = Size(1000, 800);
@@ -24,6 +26,7 @@ Future<SetupViewModel> _pump(
   String query = '',
   ThemeData? theme,
   TriviaRepository? trivia,
+  VoiceService? voice,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -66,7 +69,7 @@ Future<SetupViewModel> _pump(
       providers: [
         ChangeNotifierProvider<SetupViewModel>.value(value: vm),
         // For the mic button in the app bar.
-        Provider<VoiceService>.value(value: FakeVoiceService()),
+        Provider<VoiceService>.value(value: voice ?? FakeVoiceService()),
         Provider<VoiceSettings>.value(value: VoiceSettings()),
       ],
       child: MaterialApp.router(theme: theme ?? AppTheme.light, routerConfig: router),
@@ -93,7 +96,7 @@ void main() {
       await _pump(tester);
 
       expect(find.text('Game setup'), findsOneWidget);
-      expect(find.byType(VoiceCommandButton), findsOneWidget);
+      expect(find.byType(SetupVoiceButton), findsOneWidget);
       expect(_key('setup-mode'), findsOneWidget);
       expect(find.text('Any category'), findsOneWidget);
       for (final category in FakeTriviaRepository.categories) {
@@ -142,6 +145,30 @@ void main() {
 
       expect(find.text('Try again'), findsOneWidget);
       expect(find.byType(ChoiceChip), findsNothing);
+    });
+
+    testWidgets('offline: only saved categories, with "(32 offline)" and a badge',
+        (tester) async {
+      await _pump(tester, trivia: FakeOfflineTrivia());
+
+      expect(_key('setup-offline'), findsOneWidget);
+      expect(find.text('Science & Nature (32 offline)'), findsOneWidget);
+      expect(find.text('History (10 offline)'), findsOneWidget);
+      expect(find.text('Any category (42 offline)'), findsOneWidget);
+      expect(find.text('Sports'), findsNothing, reason: 'nothing saved for Sports');
+    });
+
+    testWidgets('offline on a tablet: the grid shows the counts too', (tester) async {
+      await _pump(tester, size: _tablet, trivia: FakeOfflineTrivia());
+
+      expect(_key('setup-offline'), findsOneWidget);
+      expect(find.text('Science & Nature (32 offline)'), findsOneWidget);
+    });
+
+    testWidgets('online: no badge', (tester) async {
+      await _pump(tester);
+
+      expect(_key('setup-offline'), findsNothing);
     });
   });
 
@@ -336,6 +363,59 @@ void main() {
       await _tap(tester, _key('setup-start'));
 
       expect(find.text('GAME passAndPlay null null 10 Maya,Omar'), findsOneWidget);
+    });
+  });
+
+  group('voice commands', () {
+    /// Taps the mic; the fake voice service "hears" [heard].
+    Future<void> say(WidgetTester tester, FakeVoiceService voice, String? heard) async {
+      voice.nextHeard = heard;
+      await tester.tap(_key('setup-voice'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('"twenty questions" and "hard" change the screen', (tester) async {
+      final voice = FakeVoiceService();
+      final vm = await _pump(tester, voice: voice);
+
+      await say(tester, voice, 'twenty questions');
+      expect(find.text('20'), findsWidgets);
+      expect(find.text('20 questions'), findsOneWidget, reason: 'the answer is shown');
+
+      await say(tester, voice, 'hard');
+      expect(vm.difficulty, DifficultyOption.hard);
+    });
+
+    testWidgets('"start" opens the game with the spoken choices', (tester) async {
+      final voice = FakeVoiceService();
+      await _pump(tester, voice: voice);
+
+      await say(tester, voice, 'fifteen easy questions and start');
+
+      expect(find.text('GAME solo null easy 15 Tester'), findsOneWidget);
+    });
+
+    testWidgets('"start" with a repeated name stays on Setup and says why', (tester) async {
+      final voice = FakeVoiceService();
+      final vm = await _pump(tester, voice: voice, query: '?mode=pass');
+      vm.setPlayerName(vm.players.last.id, 'player 1');
+      await tester.pumpAndSettle();
+
+      await say(tester, voice, 'start');
+
+      expect(find.textContaining("Can't start yet"), findsOneWidget);
+      expect(find.textContaining('GAME'), findsNothing);
+    });
+
+    testWidgets('nothing heard, or not a command: a hint is shown', (tester) async {
+      final voice = FakeVoiceService();
+      await _pump(tester, voice: voice);
+
+      await say(tester, voice, null);
+      expect(find.textContaining("Didn't catch that"), findsOneWidget);
+
+      await say(tester, voice, 'banana');
+      expect(find.textContaining(SetupVoiceButton.hint), findsOneWidget);
     });
   });
 }

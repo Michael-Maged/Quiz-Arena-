@@ -60,6 +60,32 @@ class ModePicker extends StatelessWidget {
   }
 }
 
+/// The "Category" heading. Offline, an "Offline" badge says why only some
+/// categories are listed (the ones with saved questions).
+class CategoryTitle extends StatelessWidget {
+  const CategoryTitle({super.key, required this.vm});
+
+  final SetupViewModel vm;
+
+  @override
+  Widget build(BuildContext context) {
+    return SetupSectionTitle(
+      'Category',
+      trailing: vm.offline
+          ? Tooltip(
+              message: 'No internet: only categories with saved questions',
+              child: Chip(
+                key: const ValueKey('setup-offline'),
+                avatar: const Icon(Icons.cloud_off),
+                label: const Text('Offline'),
+                visualDensity: VisualDensity.compact,
+              ),
+            )
+          : null,
+    );
+  }
+}
+
 /// Shows a spinner while the categories load the first time, an error with
 /// "Try again" when they can't load, and [child] otherwise.
 class CategoriesStatus extends StatelessWidget {
@@ -115,14 +141,14 @@ class CategoryChips extends StatelessWidget {
         ChoiceChip(
           key: const ValueKey('setup-category-any'),
           avatar: const Icon(Icons.shuffle),
-          label: const Text('Any category'),
+          label: Text(vm.anyCategoryLabel),
           selected: vm.categoryId == null,
           onSelected: (_) => vm.selectCategory(null),
         ),
         for (final category in vm.categories)
           ChoiceChip(
             key: ValueKey('setup-category-${category.id}'),
-            label: Text(category.name),
+            label: Text(vm.categoryLabel(category)),
             selected: vm.categoryId == category.id,
             onSelected: (_) => vm.selectCategory(category.id),
           ),
@@ -153,7 +179,7 @@ class CategoryGrid extends StatelessWidget {
       children: [
         CategoryCard(
           key: const ValueKey('setup-category-any'),
-          name: 'Any category',
+          name: vm.anyCategoryLabel,
           icon: Icons.shuffle,
           selected: vm.categoryId == null,
           onTap: () => vm.selectCategory(null),
@@ -161,7 +187,7 @@ class CategoryGrid extends StatelessWidget {
         for (final category in vm.categories)
           CategoryCard(
             key: ValueKey('setup-category-${category.id}'),
-            name: category.name,
+            name: vm.categoryLabel(category),
             icon: Icons.category_outlined,
             selected: vm.categoryId == category.id,
             onTap: () => vm.selectCategory(category.id),
