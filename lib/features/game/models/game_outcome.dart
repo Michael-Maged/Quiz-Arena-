@@ -1,4 +1,5 @@
 import '../../../core/contracts/contracts.dart';
+import 'finish_status.dart';
 
 /// Everything a finished match produced: one [MatchResult] per player.
 ///
@@ -10,6 +11,7 @@ class GameOutcome {
     required this.config,
     required List<MatchResult> results,
     required this.startedAt,
+    this.finishStatus,
   }) : results = List.unmodifiable(results) {
     if (results.isEmpty) throw ArgumentError.value(results, 'results', 'is empty');
   }
@@ -20,6 +22,10 @@ class GameOutcome {
   final List<MatchResult> results;
 
   final DateTime startedAt;
+
+  /// How saving and sending this match is going. Only for a match that was just
+  /// played; `null` for one read from the database.
+  final FinishStatus? finishStatus;
 
   String get matchId => results.first.matchId;
 

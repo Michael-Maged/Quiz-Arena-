@@ -6,6 +6,7 @@ import 'package:quiz_arena/core/fakes/fake_challenge_repository.dart';
 import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
 import 'package:quiz_arena/features/game/logic/game_state.dart';
 import 'package:quiz_arena/features/game/logic/lifelines.dart';
+import 'package:quiz_arena/features/game/models/finish_status.dart';
 import 'package:quiz_arena/features/game/models/game_outcome.dart';
 import 'package:quiz_arena/features/game/repositories/match_repository.dart';
 import 'package:quiz_arena/features/game/view_models/game_view_model.dart';
@@ -882,6 +883,91 @@ void main() {
       await vm.finishPipeline;
 
       expect(vm.challengeSubmitFailed, isTrue);
+    });
+  });
+
+  group('finish status, for the Results screen', () {
+    /// Plays a one-question match to its end and disposes the view-model at once,
+    /// like the app does. Gives the status that travels with the outcome.
+    Future<FinishStatus> finish({
+      GameMode mode = GameMode.solo,
+      String? challengeId,
+      bool saveFails = false,
+      bool scoreFails = false,
+      bool challengeFails = false,
+    }) async {
+      final vm = create(
+        mode: mode,
+        challengeId: challengeId,
+        preset: _questions(1),
+        matches: _Matches(deps.database, fail: saveFails),
+        scores: _Scores(deps.matches, fail: scoreFails),
+        challenges: _Challenges(deps.matches, fail: challengeFails),
+        autoDispose: false,
+      );
+      await vm.load();
+      vm.answer(correctIndex(vm));
+      next(vm);
+      final status = vm.outcome!.finishStatus!;
+      expect(status.done, isFalse, reason: 'the outcome is ready before the match is saved');
+      expect(status.failures, isEmpty);
+      vm.dispose();
+
+      await vm.finishPipeline;
+      expect(status.done, isTrue);
+      // The view-model's own flags say the same.
+      expect(vm.saveFailed, status.saveFailed);
+      expect(vm.submitFailed, status.submitFailed);
+      expect(vm.challengeSubmitFailed, status.challengeSubmitFailed);
+      return status;
+    }
+
+    test('everything worked: done, no failures', () async {
+      expect((await finish()).failures, isEmpty);
+      expect(
+        (await finish(mode: GameMode.challenge, challengeId: 'challenge-1')).failures,
+        isEmpty,
+      );
+    });
+
+    test('each failure is reported, also after the view-model is disposed', () async {
+      expect((await finish(saveFails: true)).failures, [FinishFailure.save]);
+      expect((await finish(scoreFails: true)).failures, [FinishFailure.score]);
+      expect(
+        (await finish(
+          mode: GameMode.challenge,
+          challengeId: 'challenge-1',
+          challengeFails: true,
+        ))
+            .failures,
+        [FinishFailure.challenge],
+      );
+    });
+
+    test('several failures are reported in the order they happened', () async {
+      final status = await finish(saveFails: true, scoreFails: true);
+      expect(status.failures, [FinishFailure.save, FinishFailure.score]);
+    });
+
+    test('a match read from the database has no status', () async {
+      await finish();
+      expect((await deps.matches.loadMatch('match-1'))!.finishStatus, isNull);
+    });
+
+    test('listeners hear each failure once', () {
+      final status = FinishStatus();
+      var notified = 0;
+      status
+        ..addListener(() => notified++)
+        ..fail(FinishFailure.save)
+        ..fail(FinishFailure.save);
+      expect(notified, 1);
+      expect(status.failures, [FinishFailure.save]);
+
+      status
+        ..complete()
+        ..complete();
+      expect(notified, 2);
     });
   });
 }

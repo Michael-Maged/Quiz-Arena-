@@ -7,6 +7,7 @@ import '../../../core/contracts/contracts.dart';
 import '../../../core/theme/answer_colors.dart';
 import '../../../core/theme/medal_colors.dart';
 import '../../../core/theme/spacing.dart';
+import '../../game/models/finish_status.dart';
 import '../../game/models/game_outcome.dart';
 import '../../game/repositories/match_repository.dart';
 import '../view_models/results_view_model.dart';
@@ -48,10 +49,59 @@ class ResultsPage extends StatelessWidget {
 /// - **Tablet / landscape**: summary and ranking on the left, the review on the right.
 ///
 /// "Play again" and "Home" stay at the bottom on every layout.
-class ResultsScreen extends StatelessWidget {
+///
+/// If the match that was just played could not be saved or sent, a [SnackBar] says so
+/// (one per failure, one after the other), also when that happens after the screen
+/// opened. The result stays usable.
+class ResultsScreen extends StatefulWidget {
   const ResultsScreen({super.key});
 
   static const wideBreakpoint = 600.0;
+
+  /// What the player is told about a [failure].
+  static String failureMessage(FinishFailure failure) => switch (failure) {
+        FinishFailure.save => 'This match could not be saved on this device.',
+        FinishFailure.score => 'Your score could not be sent to the leaderboard.',
+        FinishFailure.challenge => 'Your challenge result could not be sent.',
+      };
+
+  @override
+  State<ResultsScreen> createState() => _ResultsScreenState();
+}
+
+class _ResultsScreenState extends State<ResultsScreen> {
+  /// `null` for a match read from the database: it has nothing left to save or send.
+  FinishStatus? _finishStatus;
+
+  /// How many failures were already shown, so each one is shown once.
+  int _shownFailures = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _finishStatus = context.read<ResultsViewModel>().outcome?.finishStatus;
+    _finishStatus?.addListener(_showFailures);
+    // What failed before this screen opened. A SnackBar needs the Scaffold first.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showFailures());
+  }
+
+  @override
+  void dispose() {
+    _finishStatus?.removeListener(_showFailures);
+    super.dispose();
+  }
+
+  void _showFailures() {
+    final failures = _finishStatus?.failures ?? const <FinishFailure>[];
+    if (!mounted || failures.length == _shownFailures) return;
+    final messenger = ScaffoldMessenger.of(context);
+    // Messages left from the Question screen ("Listening…") would hold these back.
+    if (_shownFailures == 0) messenger.clearSnackBars();
+    for (final failure in failures.skip(_shownFailures)) {
+      messenger.showSnackBar(SnackBar(content: Text(ResultsScreen.failureMessage(failure))));
+    }
+    _shownFailures = failures.length;
+  }
 
   @override
   Widget build(BuildContext context) {

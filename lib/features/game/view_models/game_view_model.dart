@@ -9,6 +9,7 @@ import '../logic/game_state.dart';
 import '../logic/lifelines.dart';
 import '../logic/player_progress.dart';
 import '../logic/scoring.dart';
+import '../models/finish_status.dart';
 import '../models/game_outcome.dart';
 import '../models/game_question.dart';
 import '../repositories/match_repository.dart';
@@ -103,9 +104,9 @@ class GameViewModel extends ChangeNotifier {
   Timer? _ticker;
   GameOutcome? _outcome;
   Future<void>? _finishPipeline;
-  bool _saveFailed = false;
-  bool _submitFailed = false;
-  bool _challengeSubmitFailed = false;
+
+  /// Given to the Results screen with the [outcome]; it outlives this view-model.
+  final FinishStatus _finishStatus = FinishStatus();
   bool _disposed = false;
 
   // ---------------------------------------------------------------- state
@@ -184,14 +185,14 @@ class GameViewModel extends ChangeNotifier {
   Future<void>? get finishPipeline => _finishPipeline;
 
   /// `true` if the finished match could not be saved on this device.
-  bool get saveFailed => _saveFailed;
+  bool get saveFailed => _finishStatus.saveFailed;
 
   /// `true` if the score could not be queued for the leaderboards.
-  bool get submitFailed => _submitFailed;
+  bool get submitFailed => _finishStatus.submitFailed;
 
   /// `true` if a friend challenge's result could not be sent, for example because
   /// the challenge was already played (only the first attempt counts).
-  bool get challengeSubmitFailed => _challengeSubmitFailed;
+  bool get challengeSubmitFailed => _finishStatus.challengeSubmitFailed;
 
   /// What "read aloud" says: "Question: ... A: ... B: ... C: ... D: ...".
   /// Options hidden by 50/50 are left out.
@@ -404,6 +405,7 @@ class GameViewModel extends ChangeNotifier {
     _outcome = GameOutcome(
       config: config,
       startedAt: _startedAt!,
+      finishStatus: _finishStatus,
       results: [
         for (final player in _players)
           MatchResult(
@@ -430,7 +432,8 @@ class GameViewModel extends ChangeNotifier {
   ///   challenge result, and a failed submit leaves the saved match saved. Nothing
   ///   is thrown.
   /// - Keeps going after [dispose] (the screen leaves for Results at once), but
-  ///   only notifies listeners while the view-model is alive.
+  ///   only notifies listeners while the view-model is alive. The Results screen
+  ///   hears about failures through the outcome's [FinishStatus].
   /// - Only solo and daily scores of a signed-in player are submitted; pass-and-play
   ///   players are guests, and challenge and pack scores don't go to the boards.
   /// - A challenge result is sent whenever the config has a `challengeId` (never
@@ -439,7 +442,7 @@ class GameViewModel extends ChangeNotifier {
     try {
       await _matches.saveMatch(outcome);
     } catch (error) {
-      _saveFailed = true;
+      _finishStatus.fail(FinishFailure.save);
       debugPrint('Could not save match ${outcome.matchId}: $error');
     }
 
@@ -451,7 +454,7 @@ class GameViewModel extends ChangeNotifier {
       try {
         await _scores.submit(result);
       } catch (error) {
-        _submitFailed = true;
+        _finishStatus.fail(FinishFailure.score);
         debugPrint('Could not submit the score of match ${outcome.matchId}: $error');
       }
     }
@@ -462,13 +465,13 @@ class GameViewModel extends ChangeNotifier {
       try {
         await _challenges.submitChallengeResult(challengeId, result);
       } catch (error) {
-        _challengeSubmitFailed = true;
+        _finishStatus.fail(FinishFailure.challenge);
         debugPrint('Could not send the result of challenge $challengeId: $error');
       }
     }
 
-    final failed = _saveFailed || _submitFailed || _challengeSubmitFailed;
-    if (failed && !_disposed) notifyListeners();
+    _finishStatus.complete();
+    if (_finishStatus.failures.isNotEmpty && !_disposed) notifyListeners();
   }
 
   @override
