@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import 'interceptors/logging_interceptor.dart';
+import 'interceptors/retry_interceptor.dart';
 import 'interceptors/token_interceptor.dart';
 
 /// The one Dio instance the app uses to talk to the Open Trivia Database.
@@ -51,6 +52,7 @@ class DioClient {
     //   3. ErrorMappingInterceptor – DioException → our ApiException (step 7)
     //   4. LoggingInterceptor      – only in dev
     dio.interceptors.add(TokenInterceptor(dio: dio, preferences: preferences));
+    dio.interceptors.add(RetryInterceptor(dio: dio));
     if (config.enableLogging) {
       dio.interceptors.add(LoggingInterceptor());
     }
