@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,10 +12,13 @@ import 'package:quiz_arena/core/fakes/fake_voice_service.dart';
 import 'package:quiz_arena/core/theme/answer_colors.dart';
 import 'package:quiz_arena/core/theme/app_theme.dart';
 import 'package:quiz_arena/core/voice/voice_settings.dart';
+import 'package:quiz_arena/features/game/logic/game_state.dart';
 import 'package:quiz_arena/features/game/models/game_outcome.dart';
 import 'package:quiz_arena/features/game/view_models/game_view_model.dart';
 import 'package:quiz_arena/features/game/views/question_screen.dart';
 import 'package:quiz_arena/features/game/views/widgets/answer_option.dart';
+
+import 'game_test_deps.dart';
 
 const _phone = Size(390, 844);
 const _phoneLandscape = Size(844, 390);
@@ -27,10 +31,39 @@ class _Clock {
 }
 
 class _Voice extends FakeVoiceService {
+  _Voice({this.broken = false, this.slowMic = false});
+
+  /// Every [speak] and [stop] throws, like a phone without a text-to-speech engine.
+  final bool broken;
+
+  /// [listen] hears nothing until the test completes the last of [heard].
+  final bool slowMic;
+  final heard = <Completer<String?>>[];
+
   final spoken = <String>[];
 
+  /// 'stop' and 'speak', in the order they were called.
+  final calls = <String>[];
+
   @override
-  Future<void> speak(String text) async => spoken.add(text);
+  Future<void> speak(String text) async {
+    calls.add('speak');
+    spoken.add(text);
+    if (broken) throw Exception('no text-to-speech engine');
+  }
+
+  @override
+  Future<void> stop() async {
+    calls.add('stop');
+    if (broken) throw Exception('no text-to-speech engine');
+  }
+
+  @override
+  Future<String?> listen() {
+    if (!slowMic) return super.listen();
+    heard.add(Completer<String?>());
+    return heard.last.future;
+  }
 }
 
 List<Question> _questions(int count) => [
@@ -48,6 +81,7 @@ class _Harness {
 
   final _Clock clock;
   final _Voice voice;
+  final deps = GameTestDeps.inMemory();
   late GameViewModel vm;
   GameOutcome? results;
 
@@ -68,17 +102,21 @@ Future<_Harness> _pump(
   GameMode mode = GameMode.solo,
   List<String> names = const ['Tester'],
   int count = 5,
+  bool voiceOn = true,
+  bool preset = true,
+  _Voice? voice,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
 
-  final harness = _Harness(_Clock(), _Voice());
+  final harness = _Harness(_Clock(), voice ?? _Voice());
+  final deps = harness.deps;
   final config = GameConfig(
     mode: mode,
     questionCount: count,
     playerNames: names,
-    presetQuestions: _questions(count),
+    presetQuestions: preset ? _questions(count) : null,
   );
 
   final router = GoRouter(
@@ -95,6 +133,9 @@ Future<_Harness> _pump(
           create: (_) => harness.vm = GameViewModel(
             config: config,
             trivia: FakeTriviaRepository(),
+            matches: deps.matches,
+            scores: deps.scores,
+            challenges: deps.challenges,
             random: Random(3),
             clock: () => harness.clock.now,
           )..load(),
@@ -116,7 +157,7 @@ Future<_Harness> _pump(
     MultiProvider(
       providers: [
         Provider<VoiceService>.value(value: harness.voice),
-        Provider<VoiceSettings>.value(value: VoiceSettings()),
+        Provider<VoiceSettings>.value(value: VoiceSettings()..setEnabled(voiceOn)),
       ],
       child: MaterialApp.router(theme: theme ?? AppTheme.light, routerConfig: router),
     ),
@@ -274,6 +315,7 @@ void main() {
 
     testWidgets('read aloud speaks the question and its options', (tester) async {
       final h = await _pump(tester);
+      h.voice.spoken.clear(); // the question was read by itself when it appeared
       await tester.tap(find.byTooltip('Read aloud'));
       await tester.pump();
       expect(h.voice.spoken.single, startsWith('Question: Question number 1?. A: '));
@@ -378,6 +420,13 @@ void main() {
       expect(find.text('Results page'), findsOneWidget);
       expect(h.results, isNotNull);
       expect(h.results!.results.single.correctCount, 1);
+
+      // The finished match was saved. This player has no uid (not signed in),
+      // so no score goes to the leaderboards.
+      await h.vm.finishPipeline;
+      final matches = h.deps.matches as InMemoryMatchRepository;
+      expect(matches.saved[h.results!.matchId], same(h.results));
+      expect(h.deps.scores.submitted, isEmpty);
     });
 
     testWidgets('closing during a match asks "Leave the game?" first', (tester) async {
@@ -400,6 +449,381 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Home page'), findsOneWidget);
+    });
+  });
+
+  group('reading questions aloud', () {
+    /// Answers the current question and waits until the next screen shows.
+    Future<void> answer(WidgetTester tester, _Harness h) async {
+      await tester.tap(_option(h.correctIndex));
+      await tester.pump();
+      await h.wait(tester, const Duration(milliseconds: 1500));
+    }
+
+    testWidgets('each question is read once, when it appears', (tester) async {
+      final h = await _pump(tester, count: 3);
+      final options = h.vm.currentQuestion!.options;
+      final first = 'Question: Question number 1?. A: ${options[0]}. B: ${options[1]}. '
+          'C: ${options[2]}. D: ${options[3]}';
+      expect(h.voice.spoken, [first]);
+
+      // The timer rebuilds the screen all the time: not read again.
+      await h.wait(tester, const Duration(seconds: 1));
+      await h.wait(tester, const Duration(seconds: 1));
+      expect(h.voice.spoken, [first]);
+
+      // Not while the answer is shown, only when the next question appears.
+      await tester.tap(_option(h.wrongIndex));
+      await tester.pump();
+      expect(h.voice.spoken, [first]);
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      expect(h.voice.spoken, [first, h.vm.spokenQuestion]);
+      expect(h.voice.spoken.last, startsWith('Question: Question number 2?. A: '));
+
+      // Also after the time ran out.
+      await h.wait(tester, const Duration(seconds: 20));
+      expect(h.voice.spoken, hasLength(2));
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      expect(h.voice.spoken, hasLength(3));
+      expect(h.voice.spoken.last, startsWith('Question: Question number 3?. A: '));
+
+      // Nothing more at the end of the match.
+      await answer(tester, h);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Results page'), findsOneWidget);
+      expect(h.voice.spoken, hasLength(3));
+    });
+
+    testWidgets('the first question is read once the questions are loaded', (tester) async {
+      // Not preset: they come from the trivia repository after the screen opened.
+      final h = await _pump(tester, preset: false);
+      expect(h.vm.state, GameState.playing);
+      expect(h.voice.spoken, [h.vm.spokenQuestion]);
+    });
+
+    testWidgets('after Skip the next question is read', (tester) async {
+      final h = await _pump(tester);
+      await tester.tap(find.text('Skip'));
+      await tester.pump();
+
+      expect(h.voice.spoken, hasLength(2));
+      expect(h.voice.spoken.last, startsWith('Question: Question number 2?. A: '));
+    });
+
+    testWidgets('50/50 does not read the question again', (tester) async {
+      final h = await _pump(tester);
+      await tester.tap(find.text('50/50'));
+      await tester.pump();
+      expect(h.voice.spoken, hasLength(1));
+    });
+
+    testWidgets('rotating does not read the question again', (tester) async {
+      final h = await _pump(tester);
+      tester.view.physicalSize = _phoneLandscape;
+      await tester.pump();
+      expect(find.byKey(const ValueKey('options-grid')), findsOneWidget);
+      tester.view.physicalSize = _phone;
+      await tester.pump();
+      await h.wait(tester, const Duration(seconds: 1));
+      expect(h.voice.spoken, hasLength(1));
+    });
+
+    testWidgets('voice off: nothing is read, and Read aloud says voice is off', (tester) async {
+      final h = await _pump(tester, voiceOn: false);
+      await answer(tester, h);
+      expect(find.text('Question 2 / 5'), findsOneWidget);
+      expect(h.voice.spoken, isEmpty);
+
+      await tester.tap(find.byTooltip('Read aloud'));
+      await tester.pump();
+      expect(find.textContaining('Voice is off'), findsOneWidget);
+      expect(h.voice.spoken, isEmpty);
+    });
+
+    testWidgets('pass-and-play: silent on "Pass the phone", read again for the next player',
+        (tester) async {
+      final h = await _pump(
+        tester,
+        mode: GameMode.passAndPlay,
+        names: const ['Sara', 'Omar'],
+        count: 1,
+      );
+      final question = h.voice.spoken.single;
+
+      await answer(tester, h);
+      expect(h.vm.state, GameState.passingPhone);
+      await h.wait(tester, const Duration(seconds: 5));
+      expect(h.voice.spoken, [question], reason: 'Omar must not hear the question early');
+
+      await tester.tap(find.textContaining('ready'));
+      await tester.pump();
+      expect(h.vm.state, GameState.playing);
+      expect(h.voice.spoken, [question, question]);
+
+      await h.wait(tester, const Duration(seconds: 1));
+      expect(h.voice.spoken, hasLength(2));
+    });
+
+    testWidgets('a voice that fails does not disturb the game', (tester) async {
+      final h = await _pump(tester, voice: _Voice(broken: true));
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SnackBar), findsNothing);
+
+      await answer(tester, h);
+      expect(find.text('Question 2 / 5'), findsOneWidget);
+      expect(h.voice.spoken, hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('stopping the voice', () {
+    testWidgets('an answer and the time running out stop it, once each', (tester) async {
+      final h = await _pump(tester);
+      expect(h.voice.calls, ['speak']);
+
+      await tester.tap(_option(h.correctIndex));
+      await tester.pump();
+      expect(h.voice.calls, ['speak', 'stop']);
+
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      expect(h.voice.calls, ['speak', 'stop', 'speak']);
+
+      await h.wait(tester, const Duration(seconds: 20));
+      expect(find.text("Time's up! 0 points"), findsOneWidget);
+      expect(h.voice.calls, ['speak', 'stop', 'speak', 'stop']);
+    });
+
+    testWidgets('Skip stops it before the next question is read', (tester) async {
+      final h = await _pump(tester);
+      await tester.tap(find.text('Skip'));
+      await tester.pump();
+
+      expect(h.voice.calls, ['speak', 'stop', 'speak']);
+      expect(h.voice.spoken.last, startsWith('Question: Question number 2?'));
+    });
+
+    testWidgets('the end of the match stops it', (tester) async {
+      final h = await _pump(tester, count: 1);
+      await tester.tap(_option(h.correctIndex));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Read aloud')); // again, while the answer is shown
+      await tester.pump();
+      expect(h.voice.calls.last, 'speak');
+
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Results page'), findsOneWidget);
+      expect(h.voice.calls.last, 'stop');
+    });
+
+    testWidgets('quitting stops it, and nothing is read on the way out', (tester) async {
+      final h = await _pump(tester);
+      await tester.tap(find.byTooltip('Leave the game'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      h.voice.calls.clear();
+
+      await tester.tap(find.text('Leave'));
+      await tester.pump();
+      await tester.pump();
+      expect(h.voice.calls, ['stop']);
+
+      // The page is still closing when the question ends.
+      await h.wait(tester, const Duration(seconds: 20));
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Home page'), findsOneWidget);
+      expect(h.voice.calls, ['stop']);
+    });
+
+    testWidgets('closing the screen in any other way stops it too', (tester) async {
+      final h = await _pump(tester);
+      h.voice.calls.clear();
+      GoRouter.of(tester.element(find.byType(QuestionScreen))).go(Routes.home);
+      await tester.pumpAndSettle();
+      expect(find.text('Home page'), findsOneWidget);
+      expect(h.voice.calls, ['stop']);
+    });
+
+    testWidgets('a stop that fails does not disturb the game', (tester) async {
+      final h = await _pump(tester, count: 3, voice: _Voice(broken: true));
+      await tester.tap(find.text('Skip'));
+      await tester.pump();
+      expect(find.text('Question 2 / 3'), findsOneWidget);
+      expect(h.voice.spoken, hasLength(2), reason: 'the next question is still read');
+
+      // The mic stops the reading first; that fails too, and it listens anyway.
+      h.voice.nextHeard = const ['a', 'b', 'c', 'd'][h.correctIndex];
+      await tester.tap(find.byTooltip('Answer by voice'));
+      await tester.pump();
+      await tester.pump();
+      expect(h.vm.currentPlayer.correctCount, 1);
+
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      await h.wait(tester, const Duration(seconds: 20));
+      await h.wait(tester, const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Results page'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('stopping the mic', () {
+    /// Taps the mic; nothing is heard until the test says so.
+    Future<_Harness> listening(WidgetTester tester, {Size size = _phone}) async {
+      final h = await _pump(tester, size: size, voice: _Voice(slowMic: true));
+      await tester.tap(find.byTooltip('Answer by voice'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byTooltip('Listening…'), findsOneWidget);
+      return h;
+    }
+
+    Future<void> expectNotListening(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byTooltip('Listening…'), findsNothing);
+    }
+
+    /// Something was heard too late: nothing is answered, said or shown.
+    Future<void> expectIgnored(WidgetTester tester, _Harness h, String? heard) async {
+      final answers = h.vm.currentPlayer.answers.length;
+      h.voice.heard.first.complete(heard);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(h.vm.currentPlayer.answers, hasLength(answers));
+      expect(find.byType(SnackBar), findsNothing);
+      expect(h.voice.spoken, isNot(contains('Sorry, say A, B, C or D')));
+    }
+
+    for (final (name, size) in [
+      ('phone portrait', _phone),
+      ('phone landscape', _phoneLandscape),
+      ('tablet portrait', _tablet),
+      ('tablet landscape', _tabletLandscape),
+    ]) {
+      testWidgets('$name: nothing covers the lifelines while listening', (tester) async {
+        await listening(tester, size: size);
+        expect(find.byType(SnackBar), findsNothing);
+        for (final key in ['lifeline-skip', 'lifeline-fifty-fifty']) {
+          expect(find.byKey(ValueKey(key)).hitTestable(), findsOneWidget, reason: key);
+        }
+
+        // And they work.
+        await tester.tap(find.text('50/50'));
+        await tester.pump();
+        expect(find.byTooltip('Listening…'), findsOneWidget, reason: 'same question');
+        await tester.tap(find.text('Skip'));
+        await tester.pump();
+        expect(find.text('Question 2 / 5'), findsOneWidget);
+      });
+    }
+
+    testWidgets('the mic button stands out and tells screen readers', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await listening(tester);
+
+      final button = tester.widget<IconButton>(
+        find.ancestor(of: find.byIcon(Icons.mic), matching: find.byType(IconButton)),
+      );
+      final scheme = AppTheme.light.colorScheme;
+      const disabled = {WidgetState.disabled};
+      expect(button.style!.backgroundColor!.resolve(disabled), scheme.primary);
+      expect(button.style!.foregroundColor!.resolve(disabled), scheme.onPrimary);
+
+      expect(
+        tester.getSemantics(find.byIcon(Icons.mic)),
+        isSemantics(
+          label: 'Listening… say A, B, C or D',
+          tooltip: 'Listening…',
+          isLiveRegion: true,
+        ),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('"Sorry" goes away by itself, and at once when trying again', (tester) async {
+      final h = await _pump(tester, voice: _Voice(slowMic: true));
+      Future<void> mishear() async {
+        await tester.tap(find.byTooltip('Answer by voice'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(SnackBar), findsNothing);
+        h.voice.heard.last.complete('banana');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('Sorry, say A, B, C or D'), findsOneWidget);
+      }
+
+      await mishear();
+      await mishear(); // the first "Sorry" is gone while listening again
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('Skip').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a tapped answer ends it; a late result is ignored', (tester) async {
+      final h = await listening(tester);
+      await tester.tap(_option(h.wrongIndex));
+      await expectNotListening(tester);
+      await expectIgnored(tester, h, 'a');
+    });
+
+    testWidgets('the time running out ends it; a late result is ignored', (tester) async {
+      final h = await listening(tester);
+      await h.wait(tester, const Duration(seconds: 20));
+      await expectNotListening(tester);
+      await expectIgnored(tester, h, 'banana');
+    });
+
+    testWidgets('Skip ends it; a late result does not answer the next question',
+        (tester) async {
+      final h = await listening(tester);
+      await tester.tap(find.text('Skip'));
+      await expectNotListening(tester);
+      expect(find.text('Question 2 / 5'), findsOneWidget);
+      await expectIgnored(tester, h, 'a');
+      expect(h.vm.canAnswer, isTrue);
+    });
+
+    testWidgets('a late result does not end listening for the next question', (tester) async {
+      final h = await listening(tester);
+      await tester.tap(find.text('Skip'));
+      await expectNotListening(tester);
+      await tester.tap(find.byTooltip('Answer by voice'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(h.voice.heard, hasLength(2));
+
+      h.voice.heard.first.complete('a'); // meant for question 1
+      await tester.pump();
+      expect(h.vm.canAnswer, isTrue);
+      expect(find.byTooltip('Listening…'), findsOneWidget);
+
+      h.voice.heard.last.complete(const ['a', 'b', 'c', 'd'][h.correctIndex]);
+      await tester.pump();
+      expect(h.vm.currentPlayer.correctCount, 1);
+    });
+
+    testWidgets('quitting ends it; a late result is ignored', (tester) async {
+      final h = await listening(tester);
+      await tester.tap(find.byTooltip('Leave the game'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Leave'));
+      await tester.pump();
+      await tester.pump();
+
+      // Heard while the page is still closing.
+      h.voice.heard.single.complete('banana');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Home page'), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(h.vm.currentPlayer.answers, isEmpty);
+      expect(h.voice.spoken, isNot(contains('Sorry, say A, B, C or D')));
     });
   });
 }

@@ -84,7 +84,7 @@ lib/features/game/game_providers.dart
 ```sql
 CREATE TABLE matches (
   id              TEXT PRIMARY KEY,       -- UUID created on the device
-  player_uid      TEXT REFERENCES players(uid),
+  player_uid      TEXT,
   mode            TEXT NOT NULL,          -- solo / passAndPlay / challenge / pack / daily
   category_id     INTEGER,
   difficulty      TEXT,
@@ -111,6 +111,11 @@ CREATE TABLE match_answers (
 CREATE INDEX idx_answers_match ON match_answers(match_id);
 ```
 The score for each player is the sum of `points`. The history list (Part 4) uses `idx_matches_player_time`.
+
+**Why `player_uid` has no foreign key to `players(uid)`:** Part 1's `PlayersStore.save` deletes
+outdated player rows (a nickname now taken by another account), and fake or guest accounts are not
+always in `players`. With foreign keys switched on, a reference would make those deletes and the
+match saves fail. Pass-and-play matches store `player_uid = NULL`.
 
 ---
 

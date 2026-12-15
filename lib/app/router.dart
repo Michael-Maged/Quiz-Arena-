@@ -62,7 +62,10 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
           path: Routes.results,
           builder: (_, state) {
             final extra = state.extra;
-            return ResultsPage(outcome: extra is GameOutcome ? extra : null);
+            return ResultsPage(
+              outcome: extra is GameOutcome ? extra : null,
+              matchId: extra is String ? extra : null,
+            );
           },
         ),
         // Part 4

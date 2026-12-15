@@ -9,8 +9,10 @@ import '../logic/game_state.dart';
 import '../logic/lifelines.dart';
 import '../logic/player_progress.dart';
 import '../logic/scoring.dart';
+import '../models/finish_status.dart';
 import '../models/game_outcome.dart';
 import '../models/game_question.dart';
+import '../repositories/match_repository.dart';
 
 /// Runs one match: the questions, the timer, the scores, the lifelines and the
 /// pass-and-play turns. Owner: Part 3.
@@ -26,6 +28,9 @@ class GameViewModel extends ChangeNotifier {
   GameViewModel({
     required this.config,
     required this._trivia,
+    required this._matches,
+    required this._scores,
+    required this._challenges,
     this.playerUid,
     String? playerName,
     Random? random,
@@ -58,6 +63,16 @@ class GameViewModel extends ChangeNotifier {
   final Duration tickInterval;
 
   final TriviaRepository _trivia;
+
+  /// Saves the finished match (`matches` / `match_answers`).
+  final MatchRepository _matches;
+
+  /// Queues a solo or daily score for the leaderboards (Part 4).
+  final ScoreSubmitter _scores;
+
+  /// Sends the result of a friend challenge (Part 5).
+  final ChallengeRepository _challenges;
+
   final Random _random;
   final DateTime Function() _now;
   final String Function() _newMatchId;
@@ -84,10 +99,16 @@ class GameViewModel extends ChangeNotifier {
   int? _chosenIndex;
   final Set<int> _hiddenOptions = {};
   int? _lastPoints;
+  int _turn = 0;
 
   DateTime? _startedAt;
   Timer? _ticker;
+  bool _quit = false;
   GameOutcome? _outcome;
+  Future<void>? _finishPipeline;
+
+  /// Given to the Results screen with the [outcome]; it outlives this view-model.
+  final FinishStatus _finishStatus = FinishStatus();
   bool _disposed = false;
 
   // ---------------------------------------------------------------- state
@@ -116,6 +137,11 @@ class GameViewModel extends ChangeNotifier {
 
   /// 1-based, for "Question 3 / 10".
   int get questionNumber => _questionIndex + 1;
+
+  /// Goes up each time a question is shown to a player; 0 before the first one. In
+  /// pass-and-play the same question is a new turn for each player. Tells a new
+  /// question from a rebuild (it is read aloud once per turn).
+  int get turn => _turn;
 
   GameQuestion? get currentQuestion =>
       _questions.isEmpty ? null : _questions[_questionIndex];
@@ -158,6 +184,22 @@ class GameViewModel extends ChangeNotifier {
 
   /// The result of the match, once it is [GameState.finished].
   GameOutcome? get outcome => _outcome;
+
+  /// Saving the match and submitting its score, started once when the match
+  /// finishes; `null` before that. It never fails: errors end up in [saveFailed],
+  /// [submitFailed] and [challengeSubmitFailed]. Tests (and anything else) can
+  /// await it.
+  Future<void>? get finishPipeline => _finishPipeline;
+
+  /// `true` if the finished match could not be saved on this device.
+  bool get saveFailed => _finishStatus.saveFailed;
+
+  /// `true` if the score could not be queued for the leaderboards.
+  bool get submitFailed => _finishStatus.submitFailed;
+
+  /// `true` if a friend challenge's result could not be sent, for example because
+  /// the challenge was already played (only the first attempt counts).
+  bool get challengeSubmitFailed => _finishStatus.challengeSubmitFailed;
 
   /// What "read aloud" says: "Question: ... A: ... B: ... C: ... D: ...".
   /// Options hidden by 50/50 are left out.
@@ -278,6 +320,14 @@ class GameViewModel extends ChangeNotifier {
     return true;
   }
 
+  /// The player left the match: it can't finish any more, so it is not saved or sent.
+  /// The screen is still there while it closes, and the last answer's reveal could end
+  /// in that moment. Does nothing to a match that is already finished.
+  void quit() {
+    _quit = true;
+    _ticker?.cancel();
+  }
+
   /// Called by the timer every [tickInterval]: ends the question when its deadline has
   /// passed and moves on when the answer has been shown long enough.
   @visibleForTesting
@@ -304,6 +354,7 @@ class GameViewModel extends ChangeNotifier {
 
   void _showQuestion() {
     final now = _now();
+    _turn++;
     _phase = QuestionPhase.showing;
     _shownAt = now;
     _deadline = now.add(questionTime);
@@ -363,13 +414,14 @@ class GameViewModel extends ChangeNotifier {
   }
 
   void _finish() {
-    if (!_goTo(GameState.finished)) return;
+    if (_quit || !_goTo(GameState.finished)) return;
     _ticker?.cancel();
     final matchId = _newMatchId();
     final finishedAt = _now();
     _outcome = GameOutcome(
       config: config,
       startedAt: _startedAt!,
+      finishStatus: _finishStatus,
       results: [
         for (final player in _players)
           MatchResult(
@@ -383,6 +435,59 @@ class GameViewModel extends ChangeNotifier {
           ),
       ],
     );
+    // Not awaited: the screen goes to Results at once, while this runs.
+    _finishPipeline ??= _runFinishPipeline(_outcome!);
+  }
+
+  /// After a match: save it, queue the score for the leaderboards, then send a
+  /// friend challenge's result.
+  ///
+  /// - Runs **once** per match: [_finish] can only happen once (the state machine
+  ///   refuses `finished → finished`), and [_finishPipeline] is only set once.
+  /// - Each step has its own `try`: a failed save still submits the score and the
+  ///   challenge result, and a failed submit leaves the saved match saved. Nothing
+  ///   is thrown.
+  /// - Keeps going after [dispose] (the screen leaves for Results at once), but
+  ///   only notifies listeners while the view-model is alive. The Results screen
+  ///   hears about failures through the outcome's [FinishStatus].
+  /// - Only solo and daily scores of a signed-in player are submitted; pass-and-play
+  ///   players are guests, and challenge and pack scores don't go to the boards.
+  /// - A challenge result is sent whenever the config has a `challengeId` (never
+  ///   for pass-and-play), signed in or not, as the plan says.
+  Future<void> _runFinishPipeline(GameOutcome outcome) async {
+    try {
+      await _matches.saveMatch(outcome);
+    } catch (error) {
+      _finishStatus.fail(FinishFailure.save);
+      debugPrint('Could not save match ${outcome.matchId}: $error');
+    }
+
+    final result = outcome.results.first;
+    final submits = outcome.config.mode.countsForLeaderboard &&
+        !outcome.isPassAndPlay &&
+        result.playerUid != null;
+    if (submits) {
+      try {
+        await _scores.submit(result);
+      } catch (error) {
+        _finishStatus.fail(FinishFailure.score);
+        debugPrint('Could not submit the score of match ${outcome.matchId}: $error');
+      }
+    }
+
+    final challengeId = outcome.config.challengeId;
+    final passAndPlay = outcome.isPassAndPlay || outcome.config.mode == GameMode.passAndPlay;
+    if (challengeId != null && !passAndPlay) {
+      try {
+        await _challenges.submitChallengeResult(challengeId, result);
+      } catch (error) {
+        _finishStatus.fail(FinishFailure.challenge);
+        debugPrint('Could not send the result of challenge $challengeId: $error');
+      }
+    }
+
+    _finishStatus.complete();
+    if (_finishStatus.failures.isNotEmpty && !_disposed) notifyListeners();
   }
 
   @override
