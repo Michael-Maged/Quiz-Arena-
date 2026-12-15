@@ -4,6 +4,8 @@ import 'package:quiz_arena/core/fakes/fake_auth_repository.dart';
 import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
 import 'package:quiz_arena/features/setup/view_models/setup_view_model.dart';
 
+import 'fake_offline_trivia.dart';
+
 /// A trivia repository whose categories can't be loaded.
 class _OfflineTrivia extends FakeTriviaRepository {
   @override
@@ -161,6 +163,65 @@ void main() {
       expect(config.difficulty, isNull);
       expect(config.categoryId, isNull);
       expect(config.playerNames, ['Maya', 'Player 2', 'Player 1']);
+    });
+  });
+
+  group('offline categories', () {
+    test('online: plain names, not offline', () async {
+      final vm = _vm();
+      await vm.loadCategories();
+
+      expect(vm.offline, isFalse);
+      expect(vm.categoryLabel(FakeTriviaRepository.categories.first), 'General Knowledge');
+      expect(vm.anyCategoryLabel, 'Any category');
+    });
+
+    test('offline: "(32 offline)" next to each name, and the total on Any', () async {
+      final vm = _vm(trivia: FakeOfflineTrivia());
+      await vm.loadCategories();
+
+      expect(vm.offline, isTrue);
+      expect(vm.categories, [FakeOfflineTrivia.science, FakeOfflineTrivia.history]);
+      expect(vm.categoryLabel(FakeOfflineTrivia.science), 'Science & Nature (32 offline)');
+      expect(vm.categoryLabel(FakeOfflineTrivia.history), 'History (10 offline)');
+      expect(vm.anyCategoryLabel, 'Any category (42 offline)');
+    });
+
+    test('internet back: loading again (as Setup does when it opens) shows everything',
+        () async {
+      final trivia = FakeOfflineTrivia();
+      final vm = _vm(trivia: trivia);
+      await vm.loadCategories();
+
+      trivia.offlineQuestionCounts = null; // the internet is back
+      await vm.loadCategories(force: true);
+
+      expect(vm.offline, isFalse);
+      expect(vm.categories, FakeTriviaRepository.categories);
+    });
+
+    test('internet lost: loading again shows only the saved categories', () async {
+      final trivia = FakeOfflineTrivia()..offlineQuestionCounts = null;
+      final vm = _vm(trivia: trivia);
+      await vm.loadCategories();
+
+      trivia.offlineQuestionCounts = {17: 32, 23: 10}; // airplane mode
+      await vm.loadCategories(force: true);
+
+      expect(vm.offline, isTrue);
+      expect(vm.categories, [FakeOfflineTrivia.science, FakeOfflineTrivia.history]);
+    });
+
+    test('a picked category that is not saved offline goes back to Any', () async {
+      final trivia = FakeOfflineTrivia()..offlineQuestionCounts = null;
+      final vm = _vm(trivia: trivia);
+      await vm.loadCategories();
+      vm.selectCategory(21); // Sports: nothing saved
+
+      trivia.offlineQuestionCounts = {17: 32, 23: 10}; // internet lost
+      await vm.loadCategories(force: true);
+
+      expect(vm.categoryId, isNull);
     });
   });
 }

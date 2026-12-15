@@ -14,6 +14,8 @@ import 'package:quiz_arena/features/setup/view_models/setup_view_model.dart';
 import 'package:quiz_arena/features/setup/views/setup_screen.dart';
 import 'package:quiz_arena/features/setup/views/setup_sections.dart';
 
+import 'fake_offline_trivia.dart';
+
 const _phone = Size(400, 900);
 const _tablet = Size(1000, 800);
 
@@ -142,6 +144,30 @@ void main() {
 
       expect(find.text('Try again'), findsOneWidget);
       expect(find.byType(ChoiceChip), findsNothing);
+    });
+
+    testWidgets('offline: only saved categories, with "(32 offline)" and a badge',
+        (tester) async {
+      await _pump(tester, trivia: FakeOfflineTrivia());
+
+      expect(_key('setup-offline'), findsOneWidget);
+      expect(find.text('Science & Nature (32 offline)'), findsOneWidget);
+      expect(find.text('History (10 offline)'), findsOneWidget);
+      expect(find.text('Any category (42 offline)'), findsOneWidget);
+      expect(find.text('Sports'), findsNothing, reason: 'nothing saved for Sports');
+    });
+
+    testWidgets('offline on a tablet: the grid shows the counts too', (tester) async {
+      await _pump(tester, size: _tablet, trivia: FakeOfflineTrivia());
+
+      expect(_key('setup-offline'), findsOneWidget);
+      expect(find.text('Science & Nature (32 offline)'), findsOneWidget);
+    });
+
+    testWidgets('online: no badge', (tester) async {
+      await _pump(tester);
+
+      expect(_key('setup-offline'), findsNothing);
     });
   });
 

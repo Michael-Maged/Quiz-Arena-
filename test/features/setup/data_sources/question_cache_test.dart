@@ -142,6 +142,16 @@ void main() {
       expect(await cache.takeQuestions(difficulty: Difficulty.easy, count: 10), hasLength(7));
     });
 
+    test('questionCounts: saved questions per category, used ones included', () async {
+      await cache.saveQuestions([
+        ...questions('s', 32),
+        ...questions('h', 10, categoryId: 23),
+      ]);
+      await cache.takeQuestions(categoryId: 17, count: 5);
+
+      expect(await cache.questionCounts(), {17: 32, 23: 10});
+    });
+
     test('an empty cache gives an empty list', () async {
       expect(await cache.takeQuestions(categoryId: 17, count: 10), isEmpty);
     });

@@ -40,7 +40,8 @@ class _SetupScreenState extends State<SetupScreen> {
     context.read<SetupViewModel>().open(widget.mode);
     // After the first frame: loading notifies listeners, which can't happen mid-build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<SetupViewModel>().loadCategories();
+      // force: the internet may have come or gone since Setup was last open.
+      if (mounted) context.read<SetupViewModel>().loadCategories(force: true);
     });
   }
 
@@ -97,7 +98,7 @@ class _WideLayout extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SetupSectionTitle('Category'),
+                CategoryTitle(vm: vm),
                 Expanded(
                   child: CategoriesStatus(vm: vm, child: CategoryGrid(vm: vm)),
                 ),
@@ -157,7 +158,7 @@ class _PhoneLayout extends StatelessWidget {
       children: [
         ModePicker(vm: vm),
         SizedBox(height: spacing.lg),
-        const SetupSectionTitle('Category'),
+        CategoryTitle(vm: vm),
         CategoriesStatus(vm: vm, child: CategoryChips(vm: vm)),
         SizedBox(height: spacing.lg),
         const SetupSectionTitle('Difficulty'),

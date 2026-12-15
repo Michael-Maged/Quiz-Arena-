@@ -54,6 +54,15 @@ class QuestionCache {
         ];
       });
 
+  /// How many questions are saved for each category id, e.g. `{17: 32, 23: 10}`.
+  /// Categories with none are not in the map. Setup shows it as "(32 offline)".
+  Future<Map<int, int>> questionCounts() => _database.run((db) async {
+        final rows = await db.rawQuery(
+          'SELECT category_id, COUNT(*) AS n FROM cached_questions GROUP BY category_id',
+        );
+        return {for (final row in rows) row['category_id'] as int: row['n'] as int};
+      });
+
   // ----------------------------------------------------------------- questions
 
   /// Saves questions from the API. A question already in the cache (same stable

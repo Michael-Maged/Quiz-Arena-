@@ -5,20 +5,28 @@ import '../../../core/network/api_exception.dart';
 import '../data_sources/opentdb_api.dart';
 import '../data_sources/question_cache.dart';
 import '../models/question_dto.dart';
+import 'offline_categories.dart';
 
 /// The real [TriviaRepository]: the API when online, the cache when offline.
 /// Owner: Part 2. Replaces `FakeTriviaRepository` in `setup_providers.dart`.
 ///
 /// - **Online**: get from the API → save in the cache → return.
 /// - **Offline, or the API fails**: take from the cache, with the no-repeat rule.
+///   Offline, Setup lists only categories with saved questions and reads
+///   [offlineQuestionCounts] to show "(32 offline)".
 ///
 /// The screens only see `Category` and `Question`: they never know which one
 /// was used.
-class TriviaRepositoryImpl implements TriviaRepository {
+class TriviaRepositoryImpl implements TriviaRepository, OfflineCategories {
   TriviaRepositoryImpl({required this._api, required this._cache});
 
   final OpenTdbApi _api;
   final QuestionCache _cache;
+
+  Map<int, int>? _offlineCounts;
+
+  @override
+  Map<int, int>? get offlineQuestionCounts => _offlineCounts;
 
   @override
   Future<List<Category>> getCategories() async {
@@ -27,12 +35,19 @@ class TriviaRepositoryImpl implements TriviaRepository {
         for (final dto in await _api.fetchCategories()) dto.toCategory(),
       ];
       await _saveSafely(() => _cache.saveCategories(categories));
+      _offlineCounts = null; // online
       return categories;
     } on ApiException {
-      // Offline (or the API failed): the categories saved last time.
-      final cached = await _cache.categories();
-      if (cached.isEmpty) rethrow; // nothing saved yet: let Setup show the error
-      return cached;
+      // Offline (or the API failed): only the saved categories that have saved
+      // questions, because a game can't start in the others.
+      final counts = await _cache.questionCounts();
+      final playable = [
+        for (final category in await _cache.categories())
+          if ((counts[category.id] ?? 0) > 0) category,
+      ];
+      if (playable.isEmpty) rethrow; // nothing saved yet: let Setup show the error
+      _offlineCounts = counts;
+      return playable;
     }
   }
 

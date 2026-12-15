@@ -65,13 +65,38 @@ void main() {
 
       expect(categories.map((c) => c.name), ['Science & Nature', 'History']);
       expect(await cache.categories(), hasLength(2));
+      expect(repository.offlineQuestionCounts, isNull, reason: 'online');
     });
 
-    test('offline: the categories saved last time', () async {
+    test('offline: only saved categories that have saved questions, with counts',
+        () async {
+      await repository.getCategories();
+      await repository.getQuestions(categoryId: 17, count: 10); // 10 science saved
+      online = false;
+
+      final categories = await repository.getCategories();
+
+      expect(categories.map((c) => c.id), [17], reason: 'History has no questions');
+      expect(repository.offlineQuestionCounts, {17: 10});
+    });
+
+    test('back online: the full list again, and no offline counts', () async {
+      await repository.getCategories();
+      await repository.getQuestions(categoryId: 17, count: 10);
+      online = false;
+      await repository.getCategories();
+      online = true;
+
+      expect(await repository.getCategories(), hasLength(2));
+      expect(repository.offlineQuestionCounts, isNull);
+    });
+
+    test('offline with categories but no questions saved: NoInternetException',
+        () async {
       await repository.getCategories();
       online = false;
 
-      expect((await repository.getCategories()).map((c) => c.id), containsAll([17, 23]));
+      await expectLater(repository.getCategories(), throwsA(isA<NoInternetException>()));
     });
 
     test('offline with nothing saved: NoInternetException', () async {
