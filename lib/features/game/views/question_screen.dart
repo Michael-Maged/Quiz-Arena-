@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
 import '../../../core/contracts/contracts.dart';
 import '../../../core/theme/spacing.dart';
+import '../../../core/voice/voice_settings.dart';
 import '../logic/game_state.dart';
 import '../logic/lifelines.dart';
 import '../models/game_question.dart';
@@ -43,11 +44,15 @@ class _QuestionScreenState extends State<QuestionScreen> {
   QuestionPhase? _lastPhase;
   bool _leftForResults = false;
 
+  /// The last [GameViewModel.turn] handled by [_readNewQuestion].
+  int _readTurn = 0;
+
   @override
   void initState() {
     super.initState();
     _vm = context.read<GameViewModel>();
     _vm.addListener(_onGameChanged);
+    _readNewQuestion(); // preset questions are ready before this screen listens
   }
 
   @override
@@ -56,12 +61,33 @@ class _QuestionScreenState extends State<QuestionScreen> {
     super.dispose();
   }
 
-  /// Stops speaking once the question is answered, and opens Results at the end.
+  /// Reads a question aloud when it appears, if voice is on: once per player turn,
+  /// never again on a rebuild or rotation. On the "Pass the phone" screen there is no
+  /// question to answer yet, so the next player can't hear it early.
+  void _readNewQuestion() {
+    if (!_vm.canAnswer || _vm.turn == _readTurn) return;
+    _readTurn = _vm.turn;
+    if (!context.read<VoiceSettings>().enabled) return;
+    _speak(context.read<VoiceService>(), _vm.spokenQuestion);
+  }
+
+  /// Speaking is an extra: if it fails, the question is still on the screen.
+  Future<void> _speak(VoiceService voice, String text) async {
+    try {
+      await voice.speak(text);
+    } catch (error) {
+      debugPrint('Could not read the question aloud: $error');
+    }
+  }
+
+  /// Reads new questions aloud, stops speaking once the question is answered, and
+  /// opens Results at the end.
   void _onGameChanged() {
     if (_vm.phase == QuestionPhase.answered && _lastPhase == QuestionPhase.showing) {
       context.read<VoiceService>().stop();
     }
     _lastPhase = _vm.phase;
+    _readNewQuestion();
 
     final outcome = _vm.outcome;
     if (_vm.state == GameState.finished && outcome != null && !_leftForResults) {

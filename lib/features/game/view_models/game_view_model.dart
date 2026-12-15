@@ -99,6 +99,7 @@ class GameViewModel extends ChangeNotifier {
   int? _chosenIndex;
   final Set<int> _hiddenOptions = {};
   int? _lastPoints;
+  int _turn = 0;
 
   DateTime? _startedAt;
   Timer? _ticker;
@@ -135,6 +136,11 @@ class GameViewModel extends ChangeNotifier {
 
   /// 1-based, for "Question 3 / 10".
   int get questionNumber => _questionIndex + 1;
+
+  /// Goes up each time a question is shown to a player; 0 before the first one. In
+  /// pass-and-play the same question is a new turn for each player. Tells a new
+  /// question from a rebuild (it is read aloud once per turn).
+  int get turn => _turn;
 
   GameQuestion? get currentQuestion =>
       _questions.isEmpty ? null : _questions[_questionIndex];
@@ -339,6 +345,7 @@ class GameViewModel extends ChangeNotifier {
 
   void _showQuestion() {
     final now = _now();
+    _turn++;
     _phase = QuestionPhase.showing;
     _shownAt = now;
     _deadline = now.add(questionTime);
