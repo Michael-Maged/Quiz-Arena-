@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -131,6 +132,7 @@ class _QuestionScreenState extends State<QuestionScreen> {
 
   void _leave() {
     setState(() => _left = true); // also removes the mic, so a late answer is ignored
+    _vm.quit();
     _voice.stopSafely();
     ScaffoldMessenger.of(context).hideCurrentSnackBar(); // "Sorry…", "Voice is off…"
     if (context.canPop()) {
@@ -191,16 +193,27 @@ class _QuestionScreenState extends State<QuestionScreen> {
       case GameState.finished:
         return const _Loading();
       case GameState.playing:
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= QuestionScreen.wideBreakpoint;
-            if (!wide) return _PhoneLayout(vm: vm);
-            final landscape = constraints.maxWidth > constraints.maxHeight;
-            return landscape ? _LandscapeLayout(vm: vm) : _TabletPortraitLayout(vm: vm);
-          },
+        return AbsorbPointer(
+          absorbing: _justReady(vm),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= QuestionScreen.wideBreakpoint;
+              if (!wide) return _PhoneLayout(vm: vm);
+              final landscape = constraints.maxWidth > constraints.maxHeight;
+              return landscape ? _LandscapeLayout(vm: vm) : _TabletPortraitLayout(vm: vm);
+            },
+          ),
         );
     }
   }
+
+  /// The next player tapped Ready a moment ago. The second tap of a double tap would
+  /// land on the answer that is now under the finger, so it is ignored.
+  bool _justReady(GameViewModel vm) =>
+      vm.currentPlayer != vm.players.first &&
+      vm.questionNumber == 1 &&
+      vm.canAnswer &&
+      vm.questionTime - vm.timeLeft < kDoubleTapTimeout;
 }
 
 // ------------------------------------------------------------------ layouts
@@ -386,9 +399,18 @@ Widget _questionCard(GameViewModel vm) =>
     QuestionCard(question: vm.currentQuestion!.question, feedback: _feedback(vm));
 
 Widget _lifelines(GameViewModel vm) => LifelineBar(
-      onFiftyFifty: vm.canUse(Lifeline.fiftyFifty) ? vm.useFiftyFifty : null,
-      onSkip: vm.canUse(Lifeline.skip) ? vm.skip : null,
+      onFiftyFifty: vm.canUse(Lifeline.fiftyFifty) ? _thisTurn(vm, vm.useFiftyFifty) : null,
+      onSkip: vm.canUse(Lifeline.skip) ? _thisTurn(vm, vm.skip) : null,
     );
+
+/// [action] for the question on the screen. After Skip the next question has started
+/// before it is drawn: a second tap in that moment was not meant for it.
+VoidCallback _thisTurn(GameViewModel vm, VoidCallback action) {
+  final turn = vm.turn;
+  return () {
+    if (vm.turn == turn) action();
+  };
+}
 
 /// "+315 points", "Wrong answer", "Time's up!" once the question is answered.
 String? _feedback(GameViewModel vm) {
@@ -407,7 +429,7 @@ List<Widget> _optionWidgets(GameViewModel vm, {required bool fill}) {
         letter: GameViewModel.optionLetter(i),
         text: question.options[i],
         state: _stateOf(vm, question, i),
-        onTap: vm.canAnswer ? () => vm.answer(i) : null,
+        onTap: vm.canAnswer ? _thisTurn(vm, () => vm.answer(i)) : null,
         fill: fill,
       ),
   ];

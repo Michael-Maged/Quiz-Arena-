@@ -103,6 +103,7 @@ class GameViewModel extends ChangeNotifier {
 
   DateTime? _startedAt;
   Timer? _ticker;
+  bool _quit = false;
   GameOutcome? _outcome;
   Future<void>? _finishPipeline;
 
@@ -319,6 +320,14 @@ class GameViewModel extends ChangeNotifier {
     return true;
   }
 
+  /// The player left the match: it can't finish any more, so it is not saved or sent.
+  /// The screen is still there while it closes, and the last answer's reveal could end
+  /// in that moment. Does nothing to a match that is already finished.
+  void quit() {
+    _quit = true;
+    _ticker?.cancel();
+  }
+
   /// Called by the timer every [tickInterval]: ends the question when its deadline has
   /// passed and moves on when the answer has been shown long enough.
   @visibleForTesting
@@ -405,7 +414,7 @@ class GameViewModel extends ChangeNotifier {
   }
 
   void _finish() {
-    if (!_goTo(GameState.finished)) return;
+    if (_quit || !_goTo(GameState.finished)) return;
     _ticker?.cancel();
     final matchId = _newMatchId();
     final finishedAt = _now();
