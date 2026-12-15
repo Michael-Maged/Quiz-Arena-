@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:quiz_arena/core/config/app_config.dart';
 import 'package:quiz_arena/core/network/dio_client.dart';
+import 'package:quiz_arena/core/network/interceptors/logging_interceptor.dart';
 
 void main() {
   group('options come from AppConfig', () {
@@ -48,9 +49,15 @@ void main() {
     expect(response.data!['trivia_categories'], hasLength(1));
   });
 
-  test('no interceptors yet (they arrive in steps 4–7)', () {
-    // A plain Dio already has Dio's own built-in interceptor, so compare with one.
-    final client = DioClient(config: AppConfig.dev);
-    expect(client.dio.interceptors.length, Dio().interceptors.length);
+  group('logging interceptor', () {
+    test('is added in dev', () {
+      final interceptors = DioClient(config: AppConfig.dev).dio.interceptors;
+      expect(interceptors.whereType<LoggingInterceptor>(), hasLength(1));
+    });
+
+    test('is not added in prod (ENV=prod)', () {
+      final interceptors = DioClient(config: AppConfig.prod).dio.interceptors;
+      expect(interceptors.whereType<LoggingInterceptor>(), isEmpty);
+    });
   });
 }

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../config/app_config.dart';
+import 'interceptors/logging_interceptor.dart';
 
 /// The one Dio instance the app uses to talk to the Open Trivia Database.
 /// Owner: Part 2.
@@ -37,11 +38,14 @@ class DioClient {
       ),
     );
 
-    // The interceptors are added here in steps 4–7, in this order:
-    //   1. TokenInterceptor        – adds the session token to /api.php requests
-    //   2. RetryInterceptor        – 5 s spacing, and backoff on timeouts / 5xx
-    //   3. ErrorMappingInterceptor – DioException → our ApiException
-    //   4. LoggingInterceptor      – only when config.enableLogging (dev)
+    // The interceptors, in this order (Dio runs them top to bottom for a request):
+    //   1. TokenInterceptor        – adds the session token to /api.php requests (step 5)
+    //   2. RetryInterceptor        – 5 s spacing, and backoff on timeouts / 5xx (step 6)
+    //   3. ErrorMappingInterceptor – DioException → our ApiException (step 7)
+    //   4. LoggingInterceptor      – only in dev
+    if (config.enableLogging) {
+      dio.interceptors.add(LoggingInterceptor());
+    }
 
     return dio;
   }
