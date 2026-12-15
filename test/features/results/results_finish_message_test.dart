@@ -39,12 +39,6 @@ class _FailingMatches extends InMemoryMatchRepository {
   }
 }
 
-/// Hears nothing until the test ends, like a player who stays silent.
-class _SilentVoice extends FakeVoiceService {
-  @override
-  Future<String?> listen() => Completer<String?>().future;
-}
-
 GameOutcome _outcome({FinishStatus? status}) {
   const config = GameConfig(mode: GameMode.solo, questionCount: 1);
   return GameOutcome(
@@ -228,7 +222,7 @@ void main() {
     late GameViewModel vm;
     await _pump(
       tester,
-      voice: _SilentVoice(),
+      voice: FakeVoiceService()..nextHeard = 'banana',
       page: ChangeNotifierProvider<GameViewModel>(
         create: (_) => vm = GameViewModel(
           config: const GameConfig(mode: GameMode.solo, questionCount: 1),
@@ -242,11 +236,11 @@ void main() {
       ),
     );
 
-    // The mic is still listening when the time runs out: its message stays for 30 s.
+    // A message from the Question screen is still there when Results opens.
     await tester.tap(find.byTooltip('Answer by voice'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining('Listening…'), findsOneWidget);
+    expect(find.textContaining('Sorry'), findsOneWidget);
     now = now.add(vm.questionTime);
     await tester.pump(vm.tickInterval);
     now = now.add(vm.revealTime);
@@ -256,11 +250,12 @@ void main() {
     // Results is open although the match is still being saved.
     expect(find.byKey(const ValueKey('final-score')), findsOneWidget);
     expect(find.text(_saveMessage), findsNothing);
+    expect(find.textContaining('Sorry'), findsOneWidget);
 
     matches.gate.complete();
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text(_saveMessage), findsOneWidget);
-    expect(find.textContaining('Listening…'), findsNothing);
+    expect(find.textContaining('Sorry'), findsNothing);
   });
 }

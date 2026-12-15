@@ -95,7 +95,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     final failures = _finishStatus?.failures ?? const <FinishFailure>[];
     if (!mounted || failures.length == _shownFailures) return;
     final messenger = ScaffoldMessenger.of(context);
-    // Messages left from the Question screen ("Listening…") would hold these back.
+    // Messages left from the Question screen ("Sorry, say A…") would hold these back.
     if (_shownFailures == 0) messenger.clearSnackBars();
     for (final failure in failures.skip(_shownFailures)) {
       messenger.showSnackBar(SnackBar(content: Text(ResultsScreen.failureMessage(failure))));

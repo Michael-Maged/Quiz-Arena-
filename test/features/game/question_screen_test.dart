@@ -675,14 +675,13 @@ void main() {
       await tester.tap(find.byTooltip('Answer by voice'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.textContaining('Listening…'), findsOneWidget);
       expect(find.byTooltip('Listening…'), findsOneWidget);
       return h;
     }
 
     Future<void> expectNotListening(WidgetTester tester) async {
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500)); // the message slides away
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(SnackBar), findsNothing);
       expect(find.byTooltip('Listening…'), findsNothing);
     }
@@ -697,6 +696,73 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
       expect(h.voice.spoken, isNot(contains('Sorry, say A, B, C or D')));
     }
+
+    for (final (name, size) in [
+      ('phone portrait', _phone),
+      ('phone landscape', _phoneLandscape),
+      ('tablet portrait', _tablet),
+      ('tablet landscape', _tabletLandscape),
+    ]) {
+      testWidgets('$name: nothing covers the lifelines while listening', (tester) async {
+        await listening(tester, size: size);
+        expect(find.byType(SnackBar), findsNothing);
+        for (final key in ['lifeline-skip', 'lifeline-fifty-fifty']) {
+          expect(find.byKey(ValueKey(key)).hitTestable(), findsOneWidget, reason: key);
+        }
+
+        // And they work.
+        await tester.tap(find.text('50/50'));
+        await tester.pump();
+        expect(find.byTooltip('Listening…'), findsOneWidget, reason: 'same question');
+        await tester.tap(find.text('Skip'));
+        await tester.pump();
+        expect(find.text('Question 2 / 5'), findsOneWidget);
+      });
+    }
+
+    testWidgets('the mic button stands out and tells screen readers', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await listening(tester);
+
+      final button = tester.widget<IconButton>(
+        find.ancestor(of: find.byIcon(Icons.mic), matching: find.byType(IconButton)),
+      );
+      final scheme = AppTheme.light.colorScheme;
+      const disabled = {WidgetState.disabled};
+      expect(button.style!.backgroundColor!.resolve(disabled), scheme.primary);
+      expect(button.style!.foregroundColor!.resolve(disabled), scheme.onPrimary);
+
+      expect(
+        tester.getSemantics(find.byIcon(Icons.mic)),
+        isSemantics(
+          label: 'Listening… say A, B, C or D',
+          tooltip: 'Listening…',
+          isLiveRegion: true,
+        ),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets('"Sorry" goes away by itself, and at once when trying again', (tester) async {
+      final h = await _pump(tester, voice: _Voice(slowMic: true));
+      Future<void> mishear() async {
+        await tester.tap(find.byTooltip('Answer by voice'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(SnackBar), findsNothing);
+        h.voice.heard.last.complete('banana');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('Sorry, say A, B, C or D'), findsOneWidget);
+      }
+
+      await mishear();
+      await mishear(); // the first "Sorry" is gone while listening again
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('Skip').hitTestable(), findsOneWidget);
+    });
 
     testWidgets('a tapped answer ends it; a late result is ignored', (tester) async {
       final h = await listening(tester);
@@ -714,8 +780,7 @@ void main() {
 
     testWidgets('Skip ends it; a late result does not answer the next question',
         (tester) async {
-      // On a phone the "Listening…" message covers Skip, so this is a tablet.
-      final h = await listening(tester, size: _tablet);
+      final h = await listening(tester);
       await tester.tap(find.text('Skip'));
       await expectNotListening(tester);
       expect(find.text('Question 2 / 5'), findsOneWidget);
@@ -724,8 +789,7 @@ void main() {
     });
 
     testWidgets('a late result does not end listening for the next question', (tester) async {
-      // On a phone the "Listening…" message covers Skip, so this is a tablet.
-      final h = await listening(tester, size: _tablet);
+      final h = await listening(tester);
       await tester.tap(find.text('Skip'));
       await expectNotListening(tester);
       await tester.tap(find.byTooltip('Answer by voice'));

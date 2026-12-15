@@ -132,7 +132,7 @@ class _QuestionScreenState extends State<QuestionScreen> {
   void _leave() {
     setState(() => _left = true); // also removes the mic, so a late answer is ignored
     _voice.stopSafely();
-    ScaffoldMessenger.of(context).hideCurrentSnackBar(); // "Listening…"
+    ScaffoldMessenger.of(context).hideCurrentSnackBar(); // "Sorry…", "Voice is off…"
     if (context.canPop()) {
       context.pop();
     } else {

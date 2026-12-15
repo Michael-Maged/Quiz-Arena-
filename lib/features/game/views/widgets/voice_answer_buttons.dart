@@ -7,10 +7,10 @@ import '../../view_models/game_view_model.dart';
 import 'safe_voice.dart';
 
 /// Shows a short message at the bottom of the screen.
-void _say(BuildContext context, String message, {Duration duration = const Duration(seconds: 3)}) {
+void _say(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message), duration: duration));
+    ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 3)));
 }
 
 /// "Read aloud": reads the question and its options with the [VoiceService].
@@ -43,11 +43,17 @@ class ReadAloudButton extends StatelessWidget {
 ///
 /// Listening belongs to one question. [VoiceService] can't cancel `listen()`, so when
 /// that question is over (answered, time ran out, skipped) the button forgets about it:
-/// "Listening…" disappears, and whatever is heard later is ignored.
+/// it is a normal mic button again, and whatever is heard later is ignored.
+///
+/// Only the button shows that it is listening. A message at the bottom would cover
+/// the lifelines on a phone, and Skip must work while the mic is on.
 class VoiceAnswerButton extends StatefulWidget {
   const VoiceAnswerButton({super.key});
 
   static const sorry = 'Sorry, say A, B, C or D';
+
+  /// What a screen reader says when listening starts.
+  static const listeningLabel = 'Listening… say A, B, C or D';
 
   @override
   State<VoiceAnswerButton> createState() => _VoiceAnswerButtonState();
@@ -74,12 +80,9 @@ class _VoiceAnswerButtonState extends State<VoiceAnswerButton> {
 
   void _onGameChanged() {
     if (_listeningTurn == null) return;
-    if (!_vm.canAnswer || _vm.turn != _listeningTurn) _endListening();
-  }
-
-  void _endListening() {
-    setState(() => _listeningTurn = null);
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (!_vm.canAnswer || _vm.turn != _listeningTurn) {
+      setState(() => _listeningTurn = null);
+    }
   }
 
   Future<void> _listen() async {
@@ -92,9 +95,9 @@ class _VoiceAnswerButtonState extends State<VoiceAnswerButton> {
     final options = _vm.currentQuestion!.options;
 
     setState(() => _listeningTurn = turn);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar(); // "Sorry…" from the last try
     await voice.stopSafely(); // don't hear the question being read aloud
     if (!mounted || _listeningTurn != turn) return;
-    _say(context, 'Listening… say A, B, C or D', duration: const Duration(seconds: 30));
 
     String? heard;
     try {
@@ -103,7 +106,7 @@ class _VoiceAnswerButtonState extends State<VoiceAnswerButton> {
       heard = null; // microphone refused or unavailable: same as hearing nothing
     }
     if (!mounted || _listeningTurn != turn) return; // too late: that question is over
-    _endListening();
+    setState(() => _listeningTurn = null);
 
     final index = heard == null ? null : voice.parseAnswer(heard, options);
     if (index == null || !_vm.answer(index)) {
@@ -115,9 +118,20 @@ class _VoiceAnswerButtonState extends State<VoiceAnswerButton> {
   @override
   Widget build(BuildContext context) {
     if (_listeningTurn != null) {
+      final scheme = Theme.of(context).colorScheme;
       return IconButton.filled(
         tooltip: 'Listening…',
-        icon: const Icon(Icons.mic),
+        // Not pressable while listening, but it must stand out, not look greyed out.
+        style: IconButton.styleFrom(
+          disabledBackgroundColor: scheme.primary,
+          disabledForegroundColor: scheme.onPrimary,
+        ),
+        // A live region is read out by screen readers as soon as it appears.
+        icon: Semantics(
+          liveRegion: true,
+          label: VoiceAnswerButton.listeningLabel,
+          child: const Icon(Icons.mic),
+        ),
         onPressed: null,
       );
     }
