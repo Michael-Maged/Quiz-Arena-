@@ -16,12 +16,16 @@ class DeviceVoiceService implements VoiceService {
     required this._settings,
     SpeechEngine? speech,
     ListenEngine? listener,
-  })  : _speech = speech ?? FlutterTtsEngine(),
-        _listener = listener ?? SpeechToTextEngine();
+  })  : _givenSpeech = speech,
+        _givenListener = listener;
 
   final VoiceSettings _settings;
-  final SpeechEngine _speech;
-  final ListenEngine _listener;
+  final SpeechEngine? _givenSpeech;
+  final ListenEngine? _givenListener;
+
+  // Created on first use, so starting the app (or a test) doesn't touch the plugins.
+  late final SpeechEngine _speech = _givenSpeech ?? FlutterTtsEngine();
+  late final ListenEngine _listener = _givenListener ?? SpeechToTextEngine();
 
   @override
   Future<void> speak(String text) async {
