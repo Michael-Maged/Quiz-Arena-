@@ -13,6 +13,7 @@ import '../view_models/game_view_model.dart';
 import 'pass_phone_screen.dart';
 import 'widgets/answer_option.dart';
 import 'widgets/question_panels.dart';
+import 'widgets/safe_voice.dart';
 import 'widgets/voice_answer_buttons.dart';
 
 /// Screen 4, Question: number (3 / 10), the question, 4 answer options, countdown,
@@ -41,60 +42,67 @@ class QuestionScreen extends StatefulWidget {
 
 class _QuestionScreenState extends State<QuestionScreen> {
   late final GameViewModel _vm;
-  QuestionPhase? _lastPhase;
-  bool _leftForResults = false;
+  late final VoiceService _voice;
 
-  /// The last [GameViewModel.turn] handled by [_readNewQuestion].
-  int _readTurn = 0;
+  /// The [GameViewModel.turn] whose question can be answered right now; `null` while
+  /// the answer is shown and between players.
+  int? _openTurn;
+
+  /// `true` once this screen is on its way out (to Results, or the player quit). It
+  /// stays on screen during the page transition, but must not speak any more.
+  bool _left = false;
 
   @override
   void initState() {
     super.initState();
     _vm = context.read<GameViewModel>();
+    _voice = context.read<VoiceService>();
     _vm.addListener(_onGameChanged);
-    _readNewQuestion(); // preset questions are ready before this screen listens
+    _followQuestion(); // preset questions are ready before this screen listens
   }
 
   @override
   void dispose() {
     _vm.removeListener(_onGameChanged);
+    if (!_left) _voice.stopSafely();
     super.dispose();
   }
 
-  /// Reads a question aloud when it appears, if voice is on: once per player turn,
-  /// never again on a rebuild or rotation. On the "Pass the phone" screen there is no
-  /// question to answer yet, so the next player can't hear it early.
-  void _readNewQuestion() {
-    if (!_vm.canAnswer || _vm.turn == _readTurn) return;
-    _readTurn = _vm.turn;
-    if (!context.read<VoiceSettings>().enabled) return;
-    _speak(context.read<VoiceService>(), _vm.spokenQuestion);
-  }
-
-  /// Speaking is an extra: if it fails, the question is still on the screen.
-  Future<void> _speak(VoiceService voice, String text) async {
-    try {
-      await voice.speak(text);
-    } catch (error) {
-      debugPrint('Could not read the question aloud: $error');
-    }
-  }
-
-  /// Reads new questions aloud, stops speaking once the question is answered, and
-  /// opens Results at the end.
+  /// Keeps the voice in step with the question, and opens Results at the end.
   void _onGameChanged() {
-    if (_vm.phase == QuestionPhase.answered && _lastPhase == QuestionPhase.showing) {
-      context.read<VoiceService>().stop();
-    }
-    _lastPhase = _vm.phase;
-    _readNewQuestion();
+    if (_left) return;
+    _followQuestion();
 
     final outcome = _vm.outcome;
-    if (_vm.state == GameState.finished && outcome != null && !_leftForResults) {
-      _leftForResults = true;
-      context.read<VoiceService>().stop();
+    if (_vm.state == GameState.finished && outcome != null) {
+      _left = true;
+      _voice.stopSafely();
       context.pushReplacement(Routes.results, extra: outcome);
     }
+  }
+
+  /// Stops the voice when a question is over (answered, time ran out, skipped), and
+  /// reads the next one when it appears.
+  ///
+  /// Once per player turn: a rebuild or a rotation changes nothing here. On the "Pass
+  /// the phone" screen no question is open, so the next player can't hear it early.
+  void _followQuestion() {
+    final turn = _vm.canAnswer ? _vm.turn : null;
+    if (turn == _openTurn) return;
+    final stopped = _openTurn == null ? null : _voice.stopSafely();
+    _openTurn = turn;
+    if (turn != null) _readAloud(turn, after: stopped);
+  }
+
+  /// Reads the question of [turn] aloud if voice is on. Waits until the question
+  /// before it has stopped, so the two never overlap.
+  Future<void> _readAloud(int turn, {Future<void>? after}) async {
+    if (!context.read<VoiceSettings>().enabled) return;
+    if (after != null) {
+      await after;
+      if (!mounted || _left || turn != _openTurn) return;
+    }
+    await _voice.speakSafely(_vm.spokenQuestion);
   }
 
   bool get _inMatch =>
@@ -122,7 +130,9 @@ class _QuestionScreenState extends State<QuestionScreen> {
   }
 
   void _leave() {
-    context.read<VoiceService>().stop();
+    setState(() => _left = true); // also removes the mic, so a late answer is ignored
+    _voice.stopSafely();
+    ScaffoldMessenger.of(context).hideCurrentSnackBar(); // "Listening…"
     if (context.canPop()) {
       context.pop();
     } else {
@@ -153,7 +163,7 @@ class _QuestionScreenState extends State<QuestionScreen> {
                 : 'Question ${vm.questionNumber} / ${vm.questionCount}',
           ),
           actions: [
-            if (vm.state == GameState.playing) ...[
+            if (vm.state == GameState.playing && !_left) ...[
               const ReadAloudButton(),
               const VoiceAnswerButton(),
             ],

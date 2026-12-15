@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/contracts/contracts.dart';
 import '../../../../core/voice/voice_settings.dart';
 import '../../view_models/game_view_model.dart';
+import 'safe_voice.dart';
 
 /// Shows a short message at the bottom of the screen.
 void _say(BuildContext context, String message, {Duration duration = const Duration(seconds: 3)}) {
@@ -28,7 +29,7 @@ class ReadAloudButton extends StatelessWidget {
               if (!context.read<VoiceSettings>().enabled) {
                 return _say(context, 'Voice is off. Turn it on in Profile & settings');
               }
-              context.read<VoiceService>().speak(vm.spokenQuestion);
+              context.read<VoiceService>().speakSafely(vm.spokenQuestion);
             },
     );
   }
@@ -39,6 +40,10 @@ class ReadAloudButton extends StatelessWidget {
 ///
 /// On the other main screens the mic opens screens (`VoiceCommandButton`); here it
 /// answers the question, because leaving a match by voice would be a surprise.
+///
+/// Listening belongs to one question. [VoiceService] can't cancel `listen()`, so when
+/// that question is over (answered, time ran out, skipped) the button forgets about it:
+/// "Listening…" disappears, and whatever is heard later is ignored.
 class VoiceAnswerButton extends StatefulWidget {
   const VoiceAnswerButton({super.key});
 
@@ -49,21 +54,46 @@ class VoiceAnswerButton extends StatefulWidget {
 }
 
 class _VoiceAnswerButtonState extends State<VoiceAnswerButton> {
-  bool _listening = false;
+  late final GameViewModel _vm;
+
+  /// The [GameViewModel.turn] being listened for, or `null` when not listening.
+  int? _listeningTurn;
+
+  @override
+  void initState() {
+    super.initState();
+    _vm = context.read<GameViewModel>();
+    _vm.addListener(_onGameChanged);
+  }
+
+  @override
+  void dispose() {
+    _vm.removeListener(_onGameChanged);
+    super.dispose();
+  }
+
+  void _onGameChanged() {
+    if (_listeningTurn == null) return;
+    if (!_vm.canAnswer || _vm.turn != _listeningTurn) _endListening();
+  }
+
+  void _endListening() {
+    setState(() => _listeningTurn = null);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  }
 
   Future<void> _listen() async {
-    if (_listening) return;
+    if (_listeningTurn != null || !_vm.canAnswer) return;
     if (!context.read<VoiceSettings>().enabled) {
       return _say(context, 'Voice is off. Turn it on in Profile & settings');
     }
-    final vm = context.read<GameViewModel>();
     final voice = context.read<VoiceService>();
-    final question = vm.currentQuestion;
-    if (question == null) return;
+    final turn = _vm.turn;
+    final options = _vm.currentQuestion!.options;
 
-    await voice.stop(); // don't hear the question being read aloud
-    if (!mounted) return;
-    setState(() => _listening = true);
+    setState(() => _listeningTurn = turn);
+    await voice.stopSafely(); // don't hear the question being read aloud
+    if (!mounted || _listeningTurn != turn) return;
     _say(context, 'Listening… say A, B, C or D', duration: const Duration(seconds: 30));
 
     String? heard;
@@ -72,22 +102,19 @@ class _VoiceAnswerButtonState extends State<VoiceAnswerButton> {
     } catch (_) {
       heard = null; // microphone refused or unavailable: same as hearing nothing
     }
-    if (!mounted) return;
-    setState(() => _listening = false);
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (!mounted || _listeningTurn != turn) return; // too late: that question is over
+    _endListening();
 
-    // The question may have changed (time ran out) while listening.
-    if (!identical(vm.currentQuestion, question)) return;
-    final index = heard == null ? null : voice.parseAnswer(heard, question.options);
-    if (index == null || !vm.answer(index)) {
-      voice.speak(VoiceAnswerButton.sorry);
+    final index = heard == null ? null : voice.parseAnswer(heard, options);
+    if (index == null || !_vm.answer(index)) {
+      voice.speakSafely(VoiceAnswerButton.sorry);
       _say(context, VoiceAnswerButton.sorry);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_listening) {
+    if (_listeningTurn != null) {
       return IconButton.filled(
         tooltip: 'Listening…',
         icon: const Icon(Icons.mic),
