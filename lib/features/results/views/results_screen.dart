@@ -8,20 +8,33 @@ import '../../../core/theme/answer_colors.dart';
 import '../../../core/theme/medal_colors.dart';
 import '../../../core/theme/spacing.dart';
 import '../../game/models/game_outcome.dart';
+import '../../game/repositories/match_repository.dart';
 import '../view_models/results_view_model.dart';
 
 /// The `/results` page: one [ResultsViewModel] per finished match, created above the
 /// screen's layout switch so rotating keeps the reviewed player.
+///
+/// The `extra` of the route is either the [outcome] of the game that just ended, or
+/// the [matchId] of a saved match (from the history list), read with [MatchRepository].
 class ResultsPage extends StatelessWidget {
-  const ResultsPage({super.key, this.outcome});
+  const ResultsPage({super.key, this.outcome, this.matchId});
 
-  /// The `extra` of the `/results` route.
   final GameOutcome? outcome;
+
+  /// Ignored when there is an [outcome].
+  final String? matchId;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<ResultsViewModel>(
-      create: (_) => ResultsViewModel(outcome: outcome),
+      create: (context) {
+        final id = matchId;
+        if (outcome != null || id == null) return ResultsViewModel(outcome: outcome);
+        return ResultsViewModel.saved(
+          matchId: id,
+          matches: context.read<MatchRepository>(),
+        )..load();
+      },
       child: const ResultsScreen(),
     );
   }
@@ -54,7 +67,31 @@ class ResultsScreen extends StatelessWidget {
         title: const Text('Results'),
       ),
       body: SafeArea(
-        child: vm.hasResult ? _Results(vm: vm) : const _NoResult(),
+        child: switch (vm.status) {
+          ResultsStatus.ready => _Results(vm: vm),
+          ResultsStatus.loading => const Center(
+              child: CircularProgressIndicator(semanticsLabel: 'Loading the match'),
+            ),
+          ResultsStatus.empty => _Message(
+              icon: Icons.quiz_outlined,
+              text: 'There is no result to show yet. '
+                  'Finish a match to see your score and answers here.',
+              action: 'Home',
+              onAction: () => context.go(Routes.home),
+            ),
+          ResultsStatus.notFound => _Message(
+              icon: Icons.search_off,
+              text: 'Match not found. It is not saved on this device.',
+              action: 'Home',
+              onAction: () => context.go(Routes.home),
+            ),
+          ResultsStatus.failed => _Message(
+              icon: Icons.error_outline,
+              text: 'Could not load this match.',
+              action: 'Try again',
+              onAction: vm.load,
+            ),
+        },
       ),
       bottomNavigationBar: vm.hasResult ? _Actions(vm: vm) : null,
     );
@@ -394,8 +431,19 @@ class _Actions extends StatelessWidget {
   }
 }
 
-class _NoResult extends StatelessWidget {
-  const _NoResult();
+/// Shown instead of a result: an icon, what happened, and one button.
+class _Message extends StatelessWidget {
+  const _Message({
+    required this.icon,
+    required this.text,
+    required this.action,
+    required this.onAction,
+  });
+
+  final IconData icon;
+  final String text;
+  final String action;
+  final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -406,17 +454,11 @@ class _NoResult extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.quiz_outlined, size: spacing.xl, color: Theme.of(context).colorScheme.primary),
+            Icon(icon, size: spacing.xl, color: Theme.of(context).colorScheme.primary),
             SizedBox(height: spacing.md),
-            const Text(
-              'There is no result to show yet. Finish a match to see your score and answers here.',
-              textAlign: TextAlign.center,
-            ),
+            Text(text, textAlign: TextAlign.center),
             SizedBox(height: spacing.md),
-            FilledButton.tonal(
-              onPressed: () => context.go(Routes.home),
-              child: const Text('Home'),
-            ),
+            FilledButton.tonal(onPressed: onAction, child: Text(action)),
           ],
         ),
       ),
