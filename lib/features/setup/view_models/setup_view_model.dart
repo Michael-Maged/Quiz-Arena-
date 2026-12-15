@@ -3,6 +3,10 @@ import 'package:flutter/foundation.dart' hide Category;
 
 import '../../../core/contracts/contracts.dart';
 import '../repositories/offline_categories.dart';
+import 'setup_voice_command.dart';
+
+/// The mic's answer: [message] to show and say, [start] = start the game now.
+typedef VoiceReply = ({String message, bool start});
 
 /// The difficulty choices on Setup. [any] means "don't filter by difficulty".
 enum DifficultyOption {
@@ -239,6 +243,44 @@ class SetupViewModel extends ChangeNotifier {
           ? [for (final p in _players) p.name.trim()]
           : [_auth.currentPlayer?.nickname ?? 'Player'],
     );
+  }
+
+  /// Applies a voice command ("twenty questions", "hard", "start", ...).
+  ///
+  /// Returns what to show and say back, and whether to start the game now; or
+  /// `null` when [spoken] is not a Setup command (the mic then tries Part 1's
+  /// commands, like "open leaderboard").
+  VoiceReply? applyVoiceCommand(String spoken) {
+    final command = SetupVoiceCommand.parse(spoken);
+    if (command.isEmpty) return null;
+
+    final count = command.count;
+    if (count != null && (count < minQuestions || count > maxQuestions)) {
+      return (message: 'Say a number from $minQuestions to $maxQuestions', start: false);
+    }
+
+    final done = <String>[];
+    if (command.mode case final mode?) {
+      setMode(mode);
+      done.add(mode == GameMode.passAndPlay ? 'Pass and play' : 'Solo');
+    }
+    if (command.difficulty case final difficulty?) {
+      setDifficulty(difficulty);
+      done.add(difficulty == DifficultyOption.any ? 'Any difficulty' : difficulty.label);
+    }
+    if (count != null) {
+      setQuestionCount(count);
+      done.add('$count questions');
+    }
+    if (command.start) {
+      // Same rule as the Start button: only when everything is valid.
+      if (!canStart) {
+        return (message: [...done, "Can't start yet: check the players' names"].join('. '),
+            start: false);
+      }
+      done.add('Starting');
+    }
+    return (message: done.join(', '), start: command.start);
   }
 
   void _notify() {

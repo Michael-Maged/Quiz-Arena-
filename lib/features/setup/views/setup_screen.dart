@@ -5,9 +5,9 @@ import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
 import '../../../core/contracts/contracts.dart';
 import '../../../core/theme/spacing.dart';
-import '../../../core/voice/voice_command_button.dart';
 import '../view_models/setup_view_model.dart';
 import 'setup_sections.dart';
+import 'setup_voice_button.dart';
 
 /// Screen 3, Game Setup: category, difficulty, number of questions and, for
 /// pass-and-play, the players' names. Owner: Part 2.
@@ -56,7 +56,8 @@ class _SetupScreenState extends State<SetupScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Game setup'),
-        actions: const [VoiceCommandButton()],
+        // Setup's own mic: "twenty questions", "hard", "start".
+        actions: [SetupVoiceButton(onStart: () => _start(vm))],
       ),
       body: SafeArea(
         child: LayoutBuilder(

@@ -224,4 +224,72 @@ void main() {
       expect(vm.categoryId, isNull);
     });
   });
+
+  group('voice commands', () {
+    test('"ten questions" sets the count', () {
+      final vm = _vm()..setQuestionCount(30);
+
+      final reply = vm.applyVoiceCommand('ten questions')!;
+
+      expect(vm.questionCount, 10);
+      expect(reply, (message: '10 questions', start: false));
+    });
+
+    test('"hard" sets the difficulty', () {
+      final vm = _vm();
+
+      final reply = vm.applyVoiceCommand('hard')!;
+
+      expect(vm.difficulty, DifficultyOption.hard);
+      expect(reply.message, 'Hard');
+    });
+
+    test('"start" starts when everything is valid', () {
+      final vm = _vm();
+
+      expect(vm.applyVoiceCommand('start'), (message: 'Starting', start: true));
+    });
+
+    test('"start" with a repeated player name does not start', () {
+      final vm = _vm()..open(GameMode.passAndPlay);
+      vm.setPlayerName(vm.players.last.id, 'Player 1');
+
+      final reply = vm.applyVoiceCommand('start')!;
+
+      expect(reply.start, isFalse);
+      expect(reply.message, contains("Can't start yet"));
+    });
+
+    test('several at once: "twenty hard questions, start"', () {
+      final vm = _vm();
+
+      final reply = vm.applyVoiceCommand('twenty hard questions, start')!;
+
+      expect(vm.questionCount, 20);
+      expect(vm.difficulty, DifficultyOption.hard);
+      expect(reply, (message: 'Hard, 20 questions, Starting', start: true));
+    });
+
+    test('a number out of 5–50 changes nothing and says the limits', () {
+      final vm = _vm();
+
+      final reply = vm.applyVoiceCommand('three hard questions')!;
+
+      expect(vm.questionCount, SetupViewModel.defaultQuestions);
+      expect(vm.difficulty, DifficultyOption.any, reason: 'nothing applied');
+      expect(reply.message, 'Say a number from 5 to 50');
+    });
+
+    test('"pass and play" switches the mode', () {
+      final vm = _vm();
+
+      vm.applyVoiceCommand('pass and play');
+
+      expect(vm.mode, GameMode.passAndPlay);
+    });
+
+    test('not a Setup command → null', () {
+      expect(_vm().applyVoiceCommand('open the leaderboard'), isNull);
+    });
+  });
 }
