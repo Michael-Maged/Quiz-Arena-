@@ -6,8 +6,8 @@ import 'package:provider/single_child_widget.dart';
 import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
 import '../../core/fakes/fake_auth_repository.dart';
-import '../../core/fakes/fake_voice_service.dart';
 import '../../core/theme/theme_view_model.dart';
+import '../../core/voice/device_voice_service.dart';
 import '../../core/voice/voice_settings.dart';
 import '../profile/repositories/profile_repository.dart';
 import '../profile/view_models/profile_view_model.dart';
@@ -22,6 +22,7 @@ List<SingleChildWidget> authProviders(AppDependencies deps) {
   // First in buildProviders: other parts' tables may point to players.
   deps.database.registerTables(playersTables);
   final players = PlayersStore(deps.database);
+  final voiceSettings = VoiceSettings(preferences: deps.preferences);
 
   return [
     // Reads the saved choice at once, so the first frame has the right theme.
@@ -46,8 +47,12 @@ List<SingleChildWidget> authProviders(AppDependencies deps) {
     ChangeNotifierProvider<AuthViewModel>(
       create: (context) => AuthViewModel(repository: context.read<AuthRepository>()),
     ),
-    Provider<VoiceService>.value(value: FakeVoiceService()),
-    Provider<VoiceSettings>.value(value: VoiceSettings(preferences: deps.preferences)),
+    Provider<VoiceSettings>.value(value: voiceSettings),
+    // Real text-to-speech and speech recognition; speaks at the rate from settings.
+    Provider<VoiceService>(
+      create: (_) => DeviceVoiceService(settings: voiceSettings),
+      dispose: (_, voice) => voice.stop(),
+    ),
     // Above the router, so the profile tab keeps its state when tabs or layouts change.
     ChangeNotifierProvider<ProfileViewModel>(
       create: (context) => ProfileViewModel(
