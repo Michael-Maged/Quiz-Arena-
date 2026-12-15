@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import 'interceptors/logging_interceptor.dart';
+import 'interceptors/token_interceptor.dart';
 
 /// The one Dio instance the app uses to talk to the Open Trivia Database.
 /// Owner: Part 2.
@@ -15,9 +17,14 @@ import 'interceptors/logging_interceptor.dart';
 class DioClient {
   /// [config] defaults to [AppConfig.current], the environment chosen with
   /// `--dart-define=ENV=...`. Tests pass [AppConfig.dev] or [AppConfig.prod].
-  DioClient({AppConfig? config}) : this._(config ?? AppConfig.current);
+  ///
+  /// [preferences] lets the session token survive app restarts (`null` in tests:
+  /// the token is then kept in memory only).
+  DioClient({AppConfig? config, SharedPreferences? preferences})
+      : this._(config ?? AppConfig.current, preferences);
 
-  DioClient._(this.config) : dio = _buildDio(config);
+  DioClient._(this.config, SharedPreferences? preferences)
+      : dio = _buildDio(config, preferences);
 
   /// The settings this client was built with.
   final AppConfig config;
@@ -25,7 +32,7 @@ class DioClient {
   /// The configured Dio. The API data source (step 9) calls `dio.get(...)` on it.
   final Dio dio;
 
-  static Dio _buildDio(AppConfig config) {
+  static Dio _buildDio(AppConfig config, SharedPreferences? preferences) {
     final dio = Dio(
       BaseOptions(
         // Every path is added to this: get('/api.php') → https://opentdb.com/api.php
@@ -43,6 +50,7 @@ class DioClient {
     //   2. RetryInterceptor        – 5 s spacing, and backoff on timeouts / 5xx (step 6)
     //   3. ErrorMappingInterceptor – DioException → our ApiException (step 7)
     //   4. LoggingInterceptor      – only in dev
+    dio.interceptors.add(TokenInterceptor(dio: dio, preferences: preferences));
     if (config.enableLogging) {
       dio.interceptors.add(LoggingInterceptor());
     }

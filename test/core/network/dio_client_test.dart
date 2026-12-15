@@ -4,6 +4,7 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 import 'package:quiz_arena/core/config/app_config.dart';
 import 'package:quiz_arena/core/network/dio_client.dart';
 import 'package:quiz_arena/core/network/interceptors/logging_interceptor.dart';
+import 'package:quiz_arena/core/network/interceptors/token_interceptor.dart';
 
 void main() {
   group('options come from AppConfig', () {
@@ -47,6 +48,16 @@ void main() {
 
     expect(response.realUri.toString(), 'https://opentdb.com/api_category.php');
     expect(response.data!['trivia_categories'], hasLength(1));
+  });
+
+  test('the token interceptor is the first one we add, in dev and prod', () {
+    for (final config in [AppConfig.dev, AppConfig.prod]) {
+      final ours = DioClient(config: config)
+          .dio
+          .interceptors
+          .skip(Dio().interceptors.length); // skip Dio's own built-in one
+      expect(ours.first, isA<TokenInterceptor>(), reason: config.name);
+    }
   });
 
   group('logging interceptor', () {
