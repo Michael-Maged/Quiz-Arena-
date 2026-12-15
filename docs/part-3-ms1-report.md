@@ -7,6 +7,9 @@ These sections are in the Milestone 1 Word file (`docs/report/Quiz-Arena-MS1-Rep
 sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
 `docs/screenshots/` with names starting `*-14-`, `*-14b-`, `*-14c-`, `*-15-`, `*-16-` and `*-16b-`.
 
+This file was updated during Milestone 2 and describes the code as it is now. The Word file was not
+changed. What is new is listed in section 7.
+
 ---
 
 ## 1. Dart files
@@ -17,14 +20,18 @@ sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
 | `lib/features/game/views/widgets/answer_option.dart` | One answer button (A–D), used by both layouts |
 | `lib/features/game/views/widgets/question_panels.dart` | Timer bar, score and streak chips, question card, 50/50 and Skip |
 | `lib/features/game/views/widgets/voice_answer_buttons.dart` | "Read aloud" and the mic button that answers by voice |
+| `lib/features/game/views/widgets/safe_voice.dart` | Speak and stop calls that only log a failure |
 | `lib/features/game/views/pass_phone_screen.dart` | "Pass the phone to Sara" between pass-and-play players |
-| `lib/features/game/game_providers.dart` | `GamePage`: creates the `GameViewModel` at the `/game` route |
-| `lib/features/game/view_models/game_view_model.dart` | The match: questions, deadline timer, scores, lifelines, turns |
+| `lib/features/game/game_providers.dart` | Registers the match tables, provides `MatchRepository`; `GamePage` creates the `GameViewModel` at the `/game` route |
+| `lib/features/game/view_models/game_view_model.dart` | The match: questions, deadline timer, scores, lifelines, turns; saves and sends it at the end |
+| `lib/features/game/data_sources/match_tables.dart` | The `matches` and `match_answers` tables |
+| `lib/features/game/repositories/match_repository.dart` | Saves a match in one transaction and loads it by its ID |
+| `lib/features/game/models/finish_status.dart` | What could not be saved or sent, for the Results screen |
 | `lib/features/game/logic/scoring.dart` | Base points, time bonus, streak multiplier |
 | `lib/features/game/logic/lifelines.dart` | 50/50 (never hides the correct answer) and Skip, once each |
 | `lib/features/game/logic/game_state.dart` | The state machine: setup → playing ⇄ passingPhone → finished |
-| `lib/features/results/views/results_screen.dart` | Results & Review: summary, ranking, review list, buttons |
-| `lib/features/results/view_models/results_view_model.dart` | The finished match and the player shown in the review |
+| `lib/features/results/views/results_screen.dart` | Results & Review: summary, ranking, review list, buttons, failure messages |
+| `lib/features/results/view_models/results_view_model.dart` | The finished match (given, or loaded by its ID) and the player shown in the review |
 | `lib/core/theme/answer_colors.dart` | Correct (green) / wrong (red) colours as a theme extension |
 
 ---
@@ -51,7 +58,10 @@ sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
 - **Tablet / landscape:** summary and ranking on the left, a `VerticalDivider`, the review on the
   right.
 - "Home" and "Play again" stay at the bottom on both layouts. A challenge or the daily challenge
-  only shows "Home", because playing it again would not count.
+  only shows "Home", because playing it again would not count. So does a pack match opened from
+  History, because the pack's questions are not saved with the match.
+- **Opened from History:** the match is loaded by its ID. The screen shows a loading indicator, then
+  the result, "Match not found", or an error with "Try again".
 
 ### Rotation
 
@@ -64,6 +74,19 @@ sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
   all stay. A widget test turns a phone to landscape and back in the middle of a question and checks
   all of them.
 - On Results, the player chosen in the ranking lives in `ResultsViewModel`, so rotating keeps it.
+
+### Voice
+
+- **Reading aloud:** when voice is on, each question is read once when it appears. Rotating does not
+  read it again. In pass-and-play it is read after the next player taps Ready, never on the "Pass the
+  phone" screen.
+- **Answering:** while the mic listens, its button is filled with the primary colour and no message
+  covers 50/50 and Skip. "Sorry, say A, B, C or D" still covers them on phones, for 3 s.
+- **Stopping:** speech stops when the question is answered, skipped or out of time, when the match
+  ends, and when the player leaves. Listening ends at the same moments, and anything heard later is
+  ignored.
+- The app still uses `FakeVoiceService`, which prints the text instead of speaking. Real speech and a
+  real mic are not verified.
 
 ---
 
@@ -85,12 +108,13 @@ sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
 | `Card` (`QuestionCard`) | Difficulty, question text, "+315 points" / "Wrong answer" |
 | `Card`, `InkWell`, `CircleAvatar` (`AnswerOption`) | One answer: letter, text, ✓ / ✗ |
 | `Opacity`, `IgnorePointer`, `ExcludeSemantics` | Options removed by 50/50 keep their place |
-| `Semantics` | Screen-reader labels for the options and the timer |
+| `AbsorbPointer` | Ignores the second tap of a double tap on Ready |
+| `Semantics` | Screen-reader labels for the options, the timer and the listening mic |
 | `OutlinedButton.icon` (`LifelineBar`) | 50/50 and Skip, greyed out once used |
 | `ListView`, `SingleChildScrollView` | Scrolling on small screens |
 | `Row`, `Column`, `Expanded`, `Flexible`, `ConstrainedBox`, `Align`, `Center` | 2×2 grid and the panes |
 | `CircularProgressIndicator`, `FilledButton.tonal` | Loading the questions, "Try again" |
-| `SnackBar` | "Listening…", "Sorry, say A, B, C or D" |
+| `SnackBar` | "Sorry, say A, B, C or D", "Voice is off…" (3 s each) |
 
 ### Pass the phone (`PassPhoneView`)
 
@@ -115,6 +139,8 @@ sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
 | `Card`, `CircleAvatar` (review) | One question: ✓ / ✗ / skipped / time ran out, your answer, the correct answer, time, points |
 | `ListView` | Scrolling review |
 | `OutlinedButton.icon`, `FilledButton.icon` | Home, Play again |
+| `CircularProgressIndicator`, `FilledButton.tonal` | Loading a saved match, "Try again" |
+| `SnackBar` | The match could not be saved, or the score or challenge result could not be sent |
 
 ---
 
@@ -156,8 +182,10 @@ sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
   1600×2560 (800×1280 dp at 2).
 - **Why not the emulator:** the timer would keep running, so a frozen moment such as "12 s left"
   or the 1.5 s correct / wrong colours can't be captured. A test clock holds the time still.
-- **Sample data:** the questions and the results are sample data. Part 2's Setup screen and the
-  real Open Trivia questions come later.
+- **Sample data:** the questions and the results are sample data. The real Open Trivia questions
+  (Part 2) come later.
+- **No screenshots yet:** the listening mic, the failure messages and the loading, not-found and error
+  states of Results.
 - **No status bar:** they have none, because they are not taken on a device.
 
 ---
@@ -169,19 +197,56 @@ sections 4.7 to 4.9, and the code in Appendix A). Use the screenshots in
 | `test/features/game/scoring_test.dart` | Every row of the scoring table and the 315-point example |
 | `test/features/game/lifelines_test.dart` | 50/50 over 1000 seeds: always 2 options, never the correct one; once per match |
 | `test/features/game/game_state_test.dart` | Every allowed and refused state change |
-| `test/features/game/game_view_model_test.dart` | Full games with a fake clock: streaks, timeouts, skip, 50/50, pass-and-play turns and ranking |
-| `test/features/game/question_screen_test.dart` | 1 column on phones, 2×2 grid on tablets and in landscape; answer colours; rotation keeps question, score, streak and time left; voice; leaving |
+| `test/features/game/game_view_model_test.dart` | Full games with a fake clock: streaks, timeouts, skip, 50/50, pass-and-play turns and ranking; saving and sending once at the end, and each failure |
+| `test/features/game/question_screen_test.dart` | 1 column on phones, 2×2 grid on tablets and in landscape; answer colours; rotation keeps question, score, streak and time left; reading aloud, stopping the voice and the mic; leaving |
+| `test/features/game/game_edge_cases_test.dart` | Double taps, an answer at the deadline, rotating during the reveal, leaving |
+| `test/features/game/match_tables_test.dart` | Both tables, their indexes and exact column names |
+| `test/features/game/match_repository_test.dart` | Save and load, saving twice, a failure rolls everything back |
+| `test/features/game/game_providers_test.dart` | The tables are registered in the right order; `GamePage` finds what it needs |
 | `test/features/results/results_view_model_test.dart` | Ranking, the reviewed player, "Play again" rules, skipped vs time ran out |
 | `test/features/results/results_screen_test.dart` | Phone and tablet layouts, review rows, ranking with medals, buttons |
+| `test/features/results/results_by_id_test.dart` | A saved match opened by its ID: loading, result, not found, try again |
+| `test/features/results/results_finish_message_test.dart` | The message for each failure, also when it comes late; none when all went well |
 | `test/core/theme/answer_colors_test.dart` | Both themes carry their answer colours |
 
 ---
 
-## 7. Left for Milestone 2
+## 7. What changed after Milestone 1
 
-- Save each match and its answers in the `matches` and `match_answers` tables, in one
-  transaction (`MatchRepository`). Then Results loads the match by its ID, so the History tab's
-  links open it too. Until then, opening Results from History shows "no result to show yet".
-- After a match: `ScoreSubmitter.submit` (solo and daily) and
-  `ChallengeRepository.submitChallengeResult` (challenges).
-- Read each question aloud automatically when voice is on.
+- **Saving:** a finished match and all its answers are saved in `matches` and `match_answers`, in one
+  transaction.
+- **Finish steps:** save the match, submit the score, send the challenge result. They run once, and
+  if one fails the others still run.
+- **History:** tapping a match opens its Results by ID.
+- **Failure messages:** Results says when the match could not be saved, or the score or challenge
+  result could not be sent.
+- **Voice:** questions are read aloud automatically, and speech and listening stop when they should.
+- **Mic:** the button shows that it is listening. The old message covered Skip on phones.
+- **Stray taps:** a tap right after Skip, or the second tap on Ready, no longer counts for the next
+  question.
+- **Quitting:** a match the player quit is never saved or sent.
+
+---
+
+## 8. Left for Milestone 2
+
+### Done
+
+- **Save each match and its answers** in one transaction: `match_tables.dart`,
+  `match_repository.dart`.
+- **Open Results from History** by match ID: `results_screen.dart`, `results_view_model.dart`, and the
+  `/results` route in `lib/app/router.dart`.
+- **Submit the score** (solo and daily, signed-in players) and **send the challenge result**:
+  `game_view_model.dart`.
+- **Read each question aloud** when voice is on: `question_screen.dart`.
+
+### Still open
+
+- **Part 1:** replace `FakeVoiceService` with the real voice service (`auth_providers.dart`). Its
+  `stop()` should also end listening, because `VoiceService` has no other way to cancel it.
+- **Part 2:** replace `FakeTriviaRepository` with the real Open Trivia questions
+  (`setup_providers.dart`).
+- **Part 5:** replace `FakeChallengeRepository` with the real one (`packs_providers.dart`). Until then
+  a challenge result is only kept in memory.
+- **Part 3:** try a full game on a real phone: saving in the encrypted database, speech and the mic.
+  Not verified yet.
