@@ -2,62 +2,110 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quiz_arena/app/router.dart';
 import 'package:quiz_arena/app/routes.dart';
-import 'package:quiz_arena/core/theme/app_theme.dart';
 import 'package:quiz_arena/features/packs/views/pack_editor_screen.dart';
 import 'package:quiz_arena/features/packs/views/question_packs_screen.dart';
 
-void main() {
-  testWidgets('packs route shows both lists and pack actions', (tester) async {
-    final router = buildRouter(initialLocation: Routes.packs);
-    addTearDown(router.dispose);
+import 'pack_widget_test_support.dart';
 
-    await tester.pumpWidget(
-      MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+void main() {
+  testWidgets('lists stored packs and enables play for valid packs', (
+    tester,
+  ) async {
+    final support = PackWidgetTestSupport();
+    final ownPack = await support.addPack(
+      title: 'Space Explorer',
+      idPrefix: 'space',
     );
-    await tester.pumpAndSettle();
+    final imported = await support.addPack(
+      title: 'Ancient Civilizations',
+      idPrefix: 'history',
+      imported: true,
+    );
+    final router = buildRouter(initialLocation: Routes.packs);
+    addTearDown(() => support.dispose(tester, router));
+
+    await support.pumpApp(tester, router);
 
     expect(find.byType(QuestionPacksScreen), findsOneWidget);
     expect(find.text('My packs'), findsOneWidget);
     expect(find.text('Imported packs'), findsOneWidget);
     expect(find.text('Space Explorer'), findsOneWidget);
-    expect(find.text('12 questions'), findsOneWidget);
     expect(find.text('Ancient Civilizations'), findsOneWidget);
-    expect(find.text('15 questions'), findsOneWidget);
-    expect(find.text('New pack'), findsOneWidget);
-    expect(find.text('Import by code'), findsOneWidget);
+    expect(find.text('5 questions'), findsNWidgets(2));
+    expect(find.byKey(ValueKey('pack-play-${ownPack.id}')), findsOneWidget);
+    expect(find.byKey(ValueKey('pack-edit-${imported.id}')), findsOneWidget);
 
-    for (final action in ['play', 'edit', 'share']) {
-      expect(
-        find.byKey(ValueKey('pack-$action-space-explorer')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(ValueKey('pack-$action-ancient-civilizations')),
-        findsOneWidget,
-      );
-    }
-
-    await tester.tap(find.byKey(const ValueKey('pack-play-space-explorer')));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Playing Space Explorer will be available in a later step.'),
-      findsOneWidget,
+    final playButton = tester.widget<TextButton>(
+      find.byKey(ValueKey('pack-play-${ownPack.id}')),
     );
+    expect(playButton.onPressed, isNotNull);
   });
 
-  testWidgets('New pack opens the pack editor', (tester) async {
-    final router = buildRouter(initialLocation: Routes.packs);
-    addTearDown(router.dispose);
+  testWidgets(
+    'a draft can be saved but cannot be played before it has five questions',
+    (tester) async {
+      final support = PackWidgetTestSupport();
+      final router = buildRouter(initialLocation: Routes.packs);
+      addTearDown(() => support.dispose(tester, router));
 
-    await tester.pumpWidget(
-      MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      await support.pumpApp(tester, router);
+      await tester.tap(find.text('New pack'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PackEditorScreen), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('pack-title-field')),
+        'My draft',
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('save-pack')),
+        300,
+        scrollable: support.scrollable('pack-question-form'),
+      );
+      await tester.tap(find.byKey(const ValueKey('save-pack')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('My draft'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('A pack needs at least 5 questions.'),
+        300,
+        scrollable: support.scrollable('question-packs-list'),
+      );
+      expect(find.text('A pack needs at least 5 questions.'), findsOneWidget);
+      final savedPack = (await support.repository.getPacks()).single;
+      await tester.scrollUntilVisible(
+        find.byKey(ValueKey('pack-play-${savedPack.id}')),
+        300,
+        scrollable: support.scrollable('question-packs-list'),
+      );
+      final playButton = tester.widget<TextButton>(
+        find.byKey(ValueKey('pack-play-${savedPack.id}')),
+      );
+      expect(playButton.onPressed, isNull);
+    },
+  );
+
+  testWidgets('deleting a pack requires confirmation and removes it', (
+    tester,
+  ) async {
+    final support = PackWidgetTestSupport();
+    final pack = await support.addPack(
+      title: 'Delete this',
+      idPrefix: 'delete',
     );
+    final router = buildRouter(initialLocation: Routes.packs);
+    addTearDown(() => support.dispose(tester, router));
+
+    await support.pumpApp(tester, router);
+    await tester.ensureVisible(find.byKey(ValueKey('pack-delete-${pack.id}')));
+    await tester.tap(find.byKey(ValueKey('pack-delete-${pack.id}')));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete pack?'), findsOneWidget);
+
+    await tester.tap(find.byKey(ValueKey('confirm-delete-pack-${pack.id}')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('New pack'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(PackEditorScreen), findsOneWidget);
-    expect(find.text('New pack'), findsOneWidget);
+    expect(find.text('Delete this'), findsNothing);
+    expect(await support.repository.getPack(pack.id), isNull);
   });
 }

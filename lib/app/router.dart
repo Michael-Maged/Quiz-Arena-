@@ -1,4 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../core/contracts/contracts.dart';
 import '../features/arena/views/arena_screen.dart';
@@ -11,6 +13,8 @@ import '../features/challenges/views/new_challenge_screen.dart';
 import '../features/game/game_providers.dart';
 import '../features/game/models/game_outcome.dart';
 import '../features/home/views/home_screen.dart';
+import '../features/packs/repositories/question_pack_repository.dart';
+import '../features/packs/view_models/pack_editor_view_model.dart';
 import '../features/packs/views/pack_editor_screen.dart';
 import '../features/packs/views/question_packs_screen.dart';
 import '../features/results/views/results_screen.dart';
@@ -81,9 +85,17 @@ GoRouter buildRouter({String initialLocation = Routes.splash}) => GoRouter(
           routes: [
             GoRoute(
               path: 'edit/:id',
-              builder: (_, state) => PackEditorScreen(
-                packId: state.pathParameters['id']!,
-              ),
+              builder: (context, state) {
+                final packId = state.pathParameters['id']!;
+                return ChangeNotifierProvider<PackEditorViewModel>(
+                  key: ValueKey(packId),
+                  create: (context) => PackEditorViewModel(
+                    context.read<QuestionPackRepository>(),
+                    packId: packId,
+                  ),
+                  child: PackEditorScreen(packId: packId),
+                );
+              },
             ),
           ],
         ),
