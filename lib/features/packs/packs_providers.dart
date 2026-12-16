@@ -61,6 +61,21 @@ List<SingleChildWidget> packsProviders(AppDependencies deps) {
     Provider<ChallengeResultSyncService>.value(value: challengeResultSync),
     Provider<ChallengeRepository>.value(value: challengeResults),
     Provider<NotificationRuntime?>.value(value: deps.notificationRuntime),
+    if (firestoreChallenges != null && deps.notificationRuntime != null)
+      Provider<ChallengeNotificationListener>(
+        lazy: false,
+        create: (context) {
+          final listener = ChallengeNotificationListener(
+            firestore: FirebaseFirestore.instance,
+            auth: context.read<AuthRepository>(),
+            notifications: deps.notificationRuntime!.service,
+            preferences: deps.preferences,
+          );
+          listener.start();
+          return listener;
+        },
+        dispose: (_, listener) => listener.dispose(),
+      ),
     Provider<NotificationService>.value(value: FakeNotificationService()),
   ];
 }
