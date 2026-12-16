@@ -1,4 +1,4 @@
-import 'package:flutter_test/flutter_test.dart';
+﻿import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -19,9 +19,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Played on 1, 2 and 3 December; "today" is 4 December at 9:00.
 class _History implements MatchHistoryRepository {
+  /// Tests add a day here to act as if a match was finished.
+  final days = {DateTime(2026, 12, 1), DateTime(2026, 12, 2), DateTime(2026, 12, 3)};
+
   @override
-  Future<Set<DateTime>> playedDays({required String playerUid}) async =>
-      {DateTime(2026, 12, 1), DateTime(2026, 12, 2), DateTime(2026, 12, 3)};
+  Future<Set<DateTime>> playedDays({required String playerUid}) async => {...days};
 
   @override
   Future<List<MatchSummary>> recentMatches({required String playerUid, int limit = 50}) async =>
@@ -42,6 +44,7 @@ Future<void> _pump(
   Size size = _phone,
   ThemeData? theme,
   VoiceService? voice,
+  _History? history,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -51,7 +54,7 @@ Future<void> _pump(
   final prefs = await SharedPreferences.getInstance();
   final vm = HomeViewModel(
     auth: FakeAuthRepository(signedInAs: player),
-    history: _History(),
+    history: history ?? _History(),
     daily: DailyChallengeRepository(trivia: FakeTriviaRepository(), preferences: prefs),
     notifications: FakeNotificationService(),
     clock: () => DateTime(2026, 12, 4, 9),
@@ -192,6 +195,32 @@ void main() {
 
       expect(find.text('Done for today. Come back tomorrow!'), findsOneWidget);
       expect(find.text("Play today's challenge"), findsNothing);
+    });
+
+    testWidgets('coming back with go(home) after a game reloads the streak', (tester) async {
+      final history = _History();
+      await _pump(tester, history: history);
+      expect(find.text('3-day streak'), findsOneWidget);
+
+      await _tap(tester, find.text('Solo'));
+      history.days.add(DateTime(2026, 12, 4)); // a match finished today
+      GoRouter.of(tester.element(find.text('SETUP solo'))).go(Routes.home);
+      await tester.pumpAndSettle();
+
+      expect(find.text('4-day streak'), findsOneWidget);
+      expect(find.text('You played today. See you tomorrow!'), findsOneWidget);
+    });
+
+    testWidgets('coming back with pop reloads the streak', (tester) async {
+      final history = _History();
+      await _pump(tester, history: history);
+
+      await _tap(tester, find.byTooltip('Leaderboards'));
+      history.days.add(DateTime(2026, 12, 4));
+      GoRouter.of(tester.element(find.text('ARENA leaderboard'))).pop();
+      await tester.pumpAndSettle();
+
+      expect(find.text('4-day streak'), findsOneWidget);
     });
 
     testWidgets('the app bar opens the leaderboard and the profile', (tester) async {

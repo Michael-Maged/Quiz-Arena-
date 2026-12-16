@@ -24,6 +24,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  GoRouter? _router;
+  String? _lastPath = Routes.home;
+
   @override
   void initState() {
     super.initState();
@@ -31,6 +34,40 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<HomeViewModel>().load();
     });
+  }
+
+  // Home opens the other screens with push, so it stays alive under them and
+  // initState doesn't run again when the player comes back (with pop or with
+  // go(Routes.home)). Reload the streak each time the route returns to Home,
+  // so a match finished meanwhile counts right away.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.maybeOf(context);
+    if (router != _router) {
+      _router?.routerDelegate.removeListener(_onRouteChanged);
+      _router = router;
+      router?.routerDelegate.addListener(_onRouteChanged);
+    }
+  }
+
+  void _onRouteChanged() {
+    final router = _router;
+    if (router == null || !mounted) return;
+    // The top match: with push the configuration's own uri stays /home.
+    final config = router.routerDelegate.currentConfiguration;
+    if (config.isEmpty) return;
+    final path = Uri.parse(config.last.matchedLocation).path;
+    if (path == Routes.home && _lastPath != Routes.home) {
+      context.read<HomeViewModel>().load();
+    }
+    _lastPath = path;
+  }
+
+  @override
+  void dispose() {
+    _router?.routerDelegate.removeListener(_onRouteChanged);
+    super.dispose();
   }
 
   void _explainLocked(String what) {
