@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/routes.dart';
+import '../../../core/contracts/auth_repository.dart';
 import '../../../core/contracts/models/game_config.dart';
 import '../../../core/contracts/models/question_pack.dart';
 import '../../../core/contracts/models/enums.dart';
@@ -64,12 +65,130 @@ class QuestionPacksScreen extends StatelessWidget {
     await context.read<QuestionPacksViewModel>().deletePack(pack.id);
   }
 
-  void _showComingSoon(BuildContext context, String feature) {
+  Future<void> _importByCode(BuildContext context) async {
+    var loading = false;
+    var code = '';
+    String? error;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setState) => AlertDialog(
+          title: const Text('Import a pack'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                key: const ValueKey('pack-import-code-field'),
+                enabled: !loading,
+                onChanged: (value) => code = value,
+                textCapitalization: TextCapitalization.characters,
+                maxLength: 6,
+                decoration: const InputDecoration(
+                  labelText: '6-character share code',
+                ),
+              ),
+              if (error != null)
+                Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: loading ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey('import-pack-by-code'),
+              onPressed: loading
+                  ? null
+                  : () async {
+                      setState(() {
+                        loading = true;
+                        error = null;
+                      });
+                      try {
+                        final pack = await context
+                            .read<QuestionPacksViewModel>()
+                            .importPack(code);
+                        if (!dialogContext.mounted) return;
+                        Navigator.pop(dialogContext);
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(content: Text('Imported ${pack.title}.')),
+                          );
+                      } catch (exception) {
+                        if (!dialogContext.mounted) return;
+                        setState(() {
+                          loading = false;
+                          error = exception.toString();
+                        });
+                      }
+                    },
+              child: loading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Import'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sharePack(BuildContext context, QuestionPack pack) async {
+    final player = context.read<AuthRepository>().currentPlayer;
+    if (player == null) {
+      _showMessage(context, 'Sign in to share a pack.');
+      return;
+    }
+    try {
+      final code = await context.read<QuestionPacksViewModel>().sharePack(
+        packId: pack.id,
+        ownerUid: player.uid,
+        ownerNickname: player.nickname,
+      );
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Pack shared'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Share this code with the people you want to play:'),
+              const SizedBox(height: 12),
+              SelectableText(
+                code,
+                key: const ValueKey('shared-pack-code'),
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (context.mounted) _showMessage(context, error.toString());
+    }
+  }
+
+  void _showMessage(BuildContext context, String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(content: Text('$feature will be available in a later step.')),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -101,8 +220,7 @@ class QuestionPacksScreen extends StatelessWidget {
                         label: const Text('New pack'),
                       ),
                       OutlinedButton.icon(
-                        onPressed: () =>
-                            _showComingSoon(context, 'Importing packs by code'),
+                        onPressed: () => _importByCode(context),
                         icon: const Icon(Icons.download_outlined),
                         label: const Text('Import by code'),
                       ),
@@ -117,8 +235,7 @@ class QuestionPacksScreen extends StatelessWidget {
                     onEdit: (pack) =>
                         _openEditor(context, '${Routes.packEdit}/${pack.id}'),
                     onDelete: (pack) => _deletePack(context, pack),
-                    onShare: (pack) =>
-                        _showComingSoon(context, 'Sharing ${pack.title}'),
+                    onShare: (pack) => _sharePack(context, pack),
                   ),
                   SizedBox(height: spacing.lg),
                   _PackSection(
@@ -129,8 +246,7 @@ class QuestionPacksScreen extends StatelessWidget {
                     onEdit: (pack) =>
                         _openEditor(context, '${Routes.packEdit}/${pack.id}'),
                     onDelete: (pack) => _deletePack(context, pack),
-                    onShare: (pack) =>
-                        _showComingSoon(context, 'Sharing ${pack.title}'),
+                    onShare: (pack) => _sharePack(context, pack),
                   ),
                 ],
               ),

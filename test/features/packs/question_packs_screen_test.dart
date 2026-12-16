@@ -108,4 +108,48 @@ void main() {
     expect(find.text('Delete this'), findsNothing);
     expect(await support.repository.getPack(pack.id), isNull);
   });
+
+  testWidgets('imports a pack by code into the imported list', (tester) async {
+    final support = PackWidgetTestSupport();
+    final remotePack = await support.addPack(
+      title: 'Shared science',
+      idPrefix: 'shared',
+    );
+    support.sharedPacks.addRemotePack('ABC234', remotePack);
+    final router = buildRouter(initialLocation: Routes.packs);
+    addTearDown(() => support.dispose(tester, router));
+
+    await support.pumpApp(tester, router);
+    await tester.tap(find.text('Import by code'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('pack-import-code-field')),
+      'abc234',
+    );
+    await tester.tap(find.byKey(const ValueKey('import-pack-by-code')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Imported Shared science.'), findsOneWidget);
+    expect(find.text('Shared science'), findsNWidgets(2));
+    expect((await support.repository.getPacks(imported: true)), hasLength(1));
+  });
+
+  testWidgets('sharing a pack shows its six-character code', (tester) async {
+    final support = PackWidgetTestSupport();
+    final pack = await support.addPack(
+      title: 'Share this pack',
+      idPrefix: 'share',
+    );
+    final router = buildRouter(initialLocation: Routes.packs);
+    addTearDown(() => support.dispose(tester, router));
+
+    await support.pumpApp(tester, router);
+    await tester.ensureVisible(find.byKey(ValueKey('pack-share-${pack.id}')));
+    await tester.tap(find.byKey(ValueKey('pack-share-${pack.id}')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pack shared'), findsOneWidget);
+    expect(find.byKey(const ValueKey('shared-pack-code')), findsOneWidget);
+    expect(find.text('ABC234'), findsOneWidget);
+  });
 }

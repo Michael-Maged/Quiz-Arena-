@@ -2,11 +2,13 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/contracts/models/question_pack.dart';
 import '../repositories/question_pack_repository.dart';
+import '../repositories/shared_pack_repository.dart';
 
 class QuestionPacksViewModel extends ChangeNotifier {
-  QuestionPacksViewModel(this._repository);
+  QuestionPacksViewModel(this._repository, this._sharedPacks);
 
   final QuestionPackRepository _repository;
+  final SharedPackRepository _sharedPacks;
 
   List<QuestionPack> _packs = const [];
   bool _loading = false;
@@ -49,5 +51,25 @@ class QuestionPacksViewModel extends ChangeNotifier {
       _error = error.toString();
       notifyListeners();
     }
+  }
+
+  Future<String> sharePack({
+    required String packId,
+    required String ownerUid,
+    required String ownerNickname,
+  }) async {
+    final code = await _sharedPacks.sharePack(
+      packId: packId,
+      ownerUid: ownerUid,
+      ownerNickname: ownerNickname,
+    );
+    await load();
+    return code;
+  }
+
+  Future<QuestionPack> importPack(String shareCode) async {
+    final pack = await _sharedPacks.importPack(shareCode);
+    await load();
+    return pack;
   }
 }
