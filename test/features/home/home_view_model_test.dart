@@ -27,10 +27,18 @@ class _History implements MatchHistoryRepository {
 /// Records what was scheduled and cancelled.
 class _Notifications implements NotificationService {
   final scheduled = <int, DateTime>{};
+  final repeatsDaily = <int, bool>{};
   final cancelled = <int>[];
+  int permissionRequests = 0;
 
   @override
   Future<void> init() async {}
+
+  @override
+  Future<bool?> requestPermission() async {
+    permissionRequests++;
+    return true;
+  }
 
   @override
   Future<void> show({
@@ -48,8 +56,10 @@ class _Notifications implements NotificationService {
     required String route,
     required DateTime at,
     bool repeatDaily = false,
-  }) async =>
-      scheduled[id] = at;
+  }) async {
+    scheduled[id] = at;
+    repeatsDaily[id] = repeatDaily;
+  }
 
   @override
   Future<void> cancel(int id) async => cancelled.add(id);
@@ -125,12 +135,21 @@ void main() {
       expect(notifications.scheduled.containsKey(HomeViewModel.streakReminderId), isFalse);
     });
 
-    test('the daily reminder is at noon today, or tomorrow once past', () async {
+    test('the daily reminder repeats at 18:00 today, or tomorrow once past', () async {
       await build().load();
-      expect(notifications.scheduled[HomeViewModel.dailyReminderId], DateTime(2026, 12, 4, 12));
+      expect(notifications.scheduled[HomeViewModel.dailyReminderId], DateTime(2026, 12, 4, 18));
+      expect(notifications.repeatsDaily[HomeViewModel.dailyReminderId], isTrue);
 
-      await build(now: DateTime(2026, 12, 4, 15)).load();
-      expect(notifications.scheduled[HomeViewModel.dailyReminderId], DateTime(2026, 12, 5, 12));
+      await build(now: DateTime(2026, 12, 4, 19)).load();
+      expect(notifications.scheduled[HomeViewModel.dailyReminderId], DateTime(2026, 12, 5, 18));
+    });
+
+    test('notification permission is requested once per view-model', () async {
+      final vm = build();
+      await vm.load();
+      await vm.load();
+
+      expect(notifications.permissionRequests, 1);
     });
 
     test('nobody signed in means a streak of 0', () async {

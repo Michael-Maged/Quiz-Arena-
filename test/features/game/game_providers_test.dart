@@ -45,9 +45,49 @@ void main() {
       expect(names, containsAllInOrder(['players', 'matches', 'pending_scores']));
     });
 
+    test('challenge results queue is registered after packs and before scores', () {
+      final names = [for (final table in deps.database.tables) table.name];
+
+      expect(
+        names,
+        containsAllInOrder([
+          'matches',
+          'question_packs',
+          'pending_challenge_results',
+          'pending_scores',
+        ]),
+      );
+    });
+
     test('opening the database creates matches and match_answers', () async {
       expect(await deps.database.tableExists('matches'), isTrue);
       expect(await deps.database.tableExists('match_answers'), isTrue);
+    });
+
+    test('upgrading a v2 database creates the challenge results queue', () async {
+      final path =
+          '${await databaseFactoryFfi.getDatabasesPath()}/challenge_results_upgrade.db';
+      await databaseFactoryFfi.deleteDatabase(path);
+      final oldDatabase = AppDatabase(
+        databaseFactory: databaseFactoryFfi,
+        path: path,
+        version: 2,
+      );
+      await oldDatabase.db;
+      await oldDatabase.close();
+
+      final upgradedDatabase = AppDatabase(
+        databaseFactory: databaseFactoryFfi,
+        path: path,
+      );
+      buildProviders(AppDependencies(database: upgradedDatabase));
+
+      expect(
+        await upgradedDatabase.tableExists('pending_challenge_results'),
+        isTrue,
+      );
+      await upgradedDatabase.close();
+      await databaseFactoryFfi.deleteDatabase(path);
     });
 
     test("Part 4's history reads the empty tables without crashing", () async {

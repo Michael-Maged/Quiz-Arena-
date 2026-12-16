@@ -8,6 +8,8 @@ import 'package:quiz_arena/core/fakes/fake_voice_service.dart';
 import 'package:quiz_arena/core/fakes/fake_match_history_repository.dart';
 import 'package:quiz_arena/core/theme/app_theme.dart';
 import 'package:quiz_arena/features/arena/views/arena_screen.dart';
+import 'package:quiz_arena/features/challenges/repositories/friend_challenge_repository.dart';
+import 'package:quiz_arena/features/challenges/view_models/challenges_view_model.dart';
 import 'package:quiz_arena/features/challenges/views/challenges_tab.dart';
 import 'package:quiz_arena/features/history/view_models/history_view_model.dart';
 import 'package:quiz_arena/features/history/views/history_tab.dart';
@@ -15,6 +17,7 @@ import 'package:quiz_arena/features/leaderboard/repositories/leaderboard_reposit
 import 'package:quiz_arena/features/leaderboard/view_models/leaderboard_view_model.dart';
 import 'package:quiz_arena/features/leaderboard/views/leaderboard_tab.dart';
 import 'package:quiz_arena/core/contracts/contracts.dart';
+import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
 import 'package:quiz_arena/core/theme/theme_view_model.dart';
 import 'package:quiz_arena/core/voice/voice_command_button.dart';
 import 'package:quiz_arena/core/voice/voice_settings.dart';
@@ -34,6 +37,63 @@ class _MemoryProfileRepository implements ProfileRepository {
       _avatars[player.uid] = avatar;
 }
 
+class _ArenaChallengeRepository implements FriendChallengeRepository {
+  final List<Question> _questions = [
+    for (var index = 0; index < 5; index++)
+      Question(
+        id: 'q-$index',
+        text: 'Question $index?',
+        correctAnswer: 'Right',
+        incorrectAnswers: ['Wrong A', 'Wrong B', 'Wrong C'],
+      ),
+  ];
+
+  @override
+  Future<List<PlayerProfile>> searchPlayers({
+    required String nicknamePrefix,
+    required String excludingUid,
+  }) async => const [];
+
+  @override
+  Future<Challenge> createChallenge({
+    required PlayerProfile fromPlayer,
+    required PlayerProfile toPlayer,
+    required List<Question> questions,
+  }) async => throw UnimplementedError();
+
+  @override
+  Future<Challenge?> getChallenge(String id) async => null;
+
+  @override
+  Future<List<Challenge>> getReceivedChallenges(String playerUid) async => [
+    Challenge(
+      id: 'received',
+      fromUid: 'maya',
+      fromNickname: 'Maya',
+      toUid: 'fake-uid',
+      toNickname: 'Tester',
+      questions: _questions,
+      status: ChallengeStatus.pending,
+      fromScore: 8,
+      createdAt: DateTime.utc(2026, 12, 16),
+    ),
+  ];
+
+  @override
+  Future<List<Challenge>> getSentChallenges(String playerUid) async => [
+    Challenge(
+      id: 'sent',
+      fromUid: 'fake-uid',
+      fromNickname: 'Tester',
+      toUid: 'lina',
+      toNickname: 'Lina',
+      questions: _questions,
+      status: ChallengeStatus.waitingForSender,
+      createdAt: DateTime.utc(2026, 12, 15),
+    ),
+  ];
+}
+
 const _phone = Size(400, 800);
 const _tablet = Size(1100, 800);
 
@@ -48,14 +108,16 @@ Future<GoRouter> _pumpArena(
   addTearDown(tester.view.reset);
 
   final auth = FakeAuthRepository();
+  final challenges = _ArenaChallengeRepository();
   final voiceSettings = VoiceSettings();
   final router = GoRouter(
     initialLocation: location,
     routes: [
       GoRoute(
         path: Routes.arena,
-        builder: (_, state) =>
-            ArenaScreen(initialTab: ArenaTab.parse(state.uri.queryParameters['tab'])),
+        builder: (_, state) => ArenaScreen(
+          initialTab: ArenaTab.parse(state.uri.queryParameters['tab']),
+        ),
       ),
       GoRoute(path: Routes.home, builder: (_, _) => const Text('Home page')),
     ],
@@ -69,6 +131,13 @@ Future<GoRouter> _pumpArena(
         ChangeNotifierProvider(
           create: (_) => LeaderboardViewModel(
             repository: const EmptyLeaderboardRepository(),
+            auth: auth,
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ChallengesViewModel(
+            challenges: challenges,
+            trivia: FakeTriviaRepository(),
             auth: auth,
           ),
         ),
@@ -88,7 +157,10 @@ Future<GoRouter> _pumpArena(
           ),
         ),
       ],
-      child: MaterialApp.router(theme: theme ?? AppTheme.light, routerConfig: router),
+      child: MaterialApp.router(
+        theme: theme ?? AppTheme.light,
+        routerConfig: router,
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -121,7 +193,9 @@ void main() {
     expect(find.byType(LeaderboardTab), findsOneWidget);
   });
 
-  testWidgets('phone: TabBar at the top, tapping a tab switches', (tester) async {
+  testWidgets('phone: TabBar at the top, tapping a tab switches', (
+    tester,
+  ) async {
     await _pumpArena(tester);
 
     expect(find.byType(TabBar), findsOneWidget);
@@ -133,7 +207,9 @@ void main() {
     expect(find.byType(HistoryTab), findsOneWidget);
   });
 
-  testWidgets('Challenges tab shows received and sent challenge details', (tester) async {
+  testWidgets('Challenges tab shows received and sent challenges', (
+    tester,
+  ) async {
     await _pumpArena(tester, location: '${Routes.arena}?tab=challenges');
 
     expect(find.text('Maya challenged you'), findsOneWidget);
@@ -143,12 +219,17 @@ void main() {
     await tester.tap(find.text('Sent'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Waiting for Lina to play'), findsOneWidget);
-    expect(find.text('You: 7  ·  Adam: 5  ·  You won'), findsOneWidget);
+    expect(find.text('Challenge with Lina'), findsOneWidget);
+    expect(find.text('Waiting for your first attempt'), findsOneWidget);
   });
 
-  for (final (name, theme) in [('light', AppTheme.light), ('dark', AppTheme.dark)]) {
-    testWidgets('tablet: NavigationRail on the side ($name theme)', (tester) async {
+  for (final (name, theme) in [
+    ('light', AppTheme.light),
+    ('dark', AppTheme.dark),
+  ]) {
+    testWidgets('tablet: NavigationRail on the side ($name theme)', (
+      tester,
+    ) async {
       await _pumpArena(tester, size: _tablet, theme: theme);
 
       expect(find.byType(NavigationRail), findsOneWidget);
@@ -158,7 +239,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ProfileTab), findsOneWidget);
-      expect(tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex, 3);
+      expect(
+        tester
+            .widget<NavigationRail>(find.byType(NavigationRail))
+            .selectedIndex,
+        3,
+      );
     });
   }
 
@@ -177,7 +263,9 @@ void main() {
     expect(find.byType(HistoryTab), findsOneWidget);
   });
 
-  testWidgets('opening the screen again with another ?tab= switches to it', (tester) async {
+  testWidgets('opening the screen again with another ?tab= switches to it', (
+    tester,
+  ) async {
     final router = await _pumpArena(tester);
 
     router.go('${Routes.arena}?tab=history');
@@ -191,7 +279,10 @@ void main() {
       await _pumpArena(tester, size: size);
 
       expect(
-        find.descendant(of: find.byType(AppBar), matching: find.byType(VoiceCommandButton)),
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(VoiceCommandButton),
+        ),
         findsOneWidget,
       );
     });

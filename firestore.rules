@@ -171,7 +171,140 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---------- shared question packs (Part 5) ----------
+    // shared_packs/{shareCode} {
+    //   title, description, ownerUid, ownerNickname, questions, createdAt
+    // }
+
+    function validSharedPack() {
+      return request.resource.data.keys().hasOnly([
+          'title', 'description', 'ownerUid', 'ownerNickname', 'questions', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'title', 'description', 'ownerUid', 'ownerNickname', 'questions', 'createdAt'
+        ])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && (request.resource.data.description == null
+          || request.resource.data.description is string)
+        && request.resource.data.ownerUid is string
+        && request.resource.data.ownerNickname is string
+        && request.resource.data.ownerNickname.size() > 0
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() >= 5
+        && request.resource.data.questions.size() <= 50
+        && request.resource.data.createdAt is timestamp;
+    }
+
+    match /shared_packs/{shareCode} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && shareCode.matches('[A-HJ-NP-Z2-9]{6}')
+        && request.resource.data.ownerUid == request.auth.uid
+        && validSharedPack()
+        && request.resource.data.createdAt == request.time;
+      allow update: if signedIn()
+        && shareCode.matches('[A-HJ-NP-Z2-9]{6}')
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validSharedPack();
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // ---------- friend challenges (Part 5) ----------
+    // Challenges move from waitingForSender to pending to completed. Each
+    // participant may submit one result during their turn.
+
+    function validChallengeResultUpdate() {
+      return isMember()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid)
+        && request.resource.data.keys().hasOnly([
+          'fromUid', 'fromNickname', 'toUid', 'toNickname',
+          'questions', 'status', 'createdAt',
+          'fromScore', 'fromTimeMs', 'toScore', 'toTimeMs', 'completedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'fromUid', 'fromNickname', 'toUid', 'toNickname',
+          'questions', 'status', 'createdAt'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'fromScore', 'fromTimeMs',
+          'toScore', 'toTimeMs', 'completedAt'
+        ]);
+    }
+
+    function validSenderChallengeResult() {
+      return validChallengeResultUpdate()
+        && request.auth.uid == resource.data.fromUid
+        && resource.data.status == 'waitingForSender'
+        && resource.data.get('fromScore', null) == null
+        && resource.data.get('fromTimeMs', null) == null
+        && resource.data.get('toScore', null) == null
+        && resource.data.get('toTimeMs', null) == null
+        && request.resource.data.status == 'pending'
+        && request.resource.data.fromScore is int
+        && request.resource.data.fromScore >= 0
+        && request.resource.data.fromScore <= 30000
+        && request.resource.data.fromTimeMs is int
+        && request.resource.data.fromTimeMs >= 0
+        && !request.resource.data.keys().hasAny([
+          'toScore', 'toTimeMs', 'completedAt'
+        ]);
+    }
+
+    function validRecipientChallengeResult() {
+      return validChallengeResultUpdate()
+        && request.auth.uid == resource.data.toUid
+        && resource.data.status == 'pending'
+        && resource.data.get('fromScore', null) is int
+        && resource.data.get('fromTimeMs', null) is int
+        && request.resource.data.fromScore == resource.data.fromScore
+        && request.resource.data.fromTimeMs == resource.data.fromTimeMs
+        && resource.data.get('toScore', null) == null
+        && resource.data.get('toTimeMs', null) == null
+        && request.resource.data.status == 'completed'
+        && request.resource.data.toScore is int
+        && request.resource.data.toScore >= 0
+        && request.resource.data.toScore <= 30000
+        && request.resource.data.toTimeMs is int
+        && request.resource.data.toTimeMs >= 0
+        && request.resource.data.completedAt == request.time;
+    }
+
+    match /challenges/{challengeId} {
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly([
+          'fromUid', 'fromNickname', 'toUid', 'toNickname',
+          'questions', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'fromUid', 'fromNickname', 'toUid', 'toNickname',
+          'questions', 'status', 'createdAt'
+        ])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.fromNickname
+          == get(playerPath(request.auth.uid)).data.nickname
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && exists(playerPath(request.resource.data.toUid))
+        && request.resource.data.toNickname
+          == get(playerPath(request.resource.data.toUid)).data.nickname
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() >= 5
+        && request.resource.data.questions.size() <= 50
+        && request.resource.data.status == 'waitingForSender'
+        && request.resource.data.createdAt == request.time;
+      allow get, list: if isMember()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid);
+      allow update: if validSenderChallengeResult()
+        || validRecipientChallengeResult();
+      allow delete: if false;
+    }
+
     // ---------- other parts ----------
-    // Part 5 (challenges, packs) adds its rules here. Anything not listed is denied.
+    // Anything else is denied.
   }
 }

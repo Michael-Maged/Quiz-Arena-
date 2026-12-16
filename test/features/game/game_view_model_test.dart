@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quiz_arena/core/contracts/contracts.dart';
 import 'package:quiz_arena/core/fakes/fake_challenge_repository.dart';
+import 'package:quiz_arena/core/fakes/fake_notification_service.dart';
 import 'package:quiz_arena/core/fakes/fake_trivia_repository.dart';
 import 'package:quiz_arena/features/game/logic/game_state.dart';
 import 'package:quiz_arena/features/game/logic/lifelines.dart';
@@ -91,6 +92,13 @@ class _Challenges implements ChallengeRepository {
   }
 }
 
+class _RecordingNotifications extends FakeNotificationService {
+  final cancelled = <int>[];
+
+  @override
+  Future<void> cancel(int id) async => cancelled.add(id);
+}
+
 List<Question> _questions(int count, {Difficulty difficulty = Difficulty.medium}) => [
       for (var i = 0; i < count; i++)
         Question(
@@ -125,6 +133,7 @@ void main() {
     MatchRepository? matches,
     ScoreSubmitter? scores,
     ChallengeRepository? challenges,
+    NotificationService? notifications,
     String matchId = 'match-1',
     bool autoDispose = true,
   }) {
@@ -141,6 +150,7 @@ void main() {
       matches: matches ?? deps.matches,
       scores: scores ?? deps.scores,
       challenges: challenges ?? deps.challenges,
+      notifications: notifications,
       playerUid: playerUid,
       random: Random(1),
       clock: () => clock.now,
@@ -552,6 +562,21 @@ void main() {
       expect(vm.submitFailed, isFalse);
     });
 
+    test('a completed personal match cancels the streak reminder', () async {
+      final notifications = _RecordingNotifications();
+      final vm = await play(
+        create(
+          preset: _questions(1),
+          matches: matches,
+          scores: scores,
+          notifications: notifications,
+        ),
+      );
+      await vm.finishPipeline;
+
+      expect(notifications.cancelled, [NotificationIds.streakReminder]);
+    });
+
     test('a daily game submits its score once', () async {
       final vm = await play(
         create(mode: GameMode.daily, preset: _questions(2), matches: matches, scores: scores),
@@ -563,6 +588,7 @@ void main() {
     });
 
     test('a pass-and-play game is saved but never submitted', () async {
+      final notifications = _RecordingNotifications();
       final vm = await play(
         create(
           mode: GameMode.passAndPlay,
@@ -570,6 +596,7 @@ void main() {
           preset: _questions(2),
           matches: matches,
           scores: scores,
+          notifications: notifications,
         ),
       );
       await vm.finishPipeline;
@@ -578,6 +605,7 @@ void main() {
       expect(saved.results.map((r) => r.playerName), ['Sara', 'Omar']);
       expect(saved.results.every((r) => r.playerUid == null), isTrue);
       expect(scores.submitted, isEmpty);
+      expect(notifications.cancelled, isEmpty);
     });
 
     test('a challenge game and a pack game are saved but not submitted here', () async {

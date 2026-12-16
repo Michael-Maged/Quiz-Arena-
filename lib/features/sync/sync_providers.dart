@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +9,7 @@ import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
 import '../../core/database/app_database.dart';
 import '../../core/database/db_lifecycle.dart';
+import '../challenges/sync/challenge_result_sync_service.dart';
 import '../history/repositories/match_history_repository_impl.dart';
 import '../history/view_models/history_view_model.dart';
 import '../leaderboard/data_sources/firestore_leaderboard.dart';
@@ -40,9 +43,13 @@ List<SingleChildWidget> syncProviders(AppDependencies deps) {
     ),
     Provider<SyncTriggers>(
       create: (context) {
-        final sync = context.read<SyncService>();
+        final scoreSync = context.read<SyncService>();
+        final challengeSync = context.read<ChallengeResultSyncService>();
         return SyncTriggers(
-          sync: () => sync.syncNow(),
+          sync: () {
+            unawaited(scoreSync.syncNow());
+            unawaited(challengeSync.syncNow());
+          },
           connectivityChanges:
               deps.firebaseReady ? Connectivity().onConnectivityChanged : null,
         );

@@ -31,6 +31,7 @@ class GameViewModel extends ChangeNotifier {
     required this._matches,
     required this._scores,
     required this._challenges,
+    this.notifications,
     this.playerUid,
     String? playerName,
     Random? random,
@@ -72,6 +73,7 @@ class GameViewModel extends ChangeNotifier {
 
   /// Sends the result of a friend challenge (Part 5).
   final ChallengeRepository _challenges;
+  final NotificationService? notifications;
 
   final Random _random;
   final DateTime Function() _now;
@@ -463,6 +465,17 @@ class GameViewModel extends ChangeNotifier {
     }
 
     final result = outcome.results.first;
+    final notificationService = notifications;
+    if (result.playerUid != null && notificationService != null) {
+      try {
+        await notificationService.cancel(NotificationIds.streakReminder);
+      } catch (error) {
+        debugPrint(
+          'Could not cancel the streak reminder after playing: $error',
+        );
+      }
+    }
+
     final submits = outcome.config.mode.countsForLeaderboard &&
         !outcome.isPassAndPlay &&
         result.playerUid != null;

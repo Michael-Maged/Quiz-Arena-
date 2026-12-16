@@ -12,7 +12,7 @@ import 'app_dependencies.dart';
 ///
 /// The order matters: each part registers its tables while building its providers,
 /// and tables with foreign keys must come after the tables they point to
-/// (players → categories → cached_questions → matches → packs → pending tables).
+/// (players → categories → cached_questions → matches → packs → pending queues).
 List<SingleChildWidget> buildProviders(AppDependencies deps) => [
       ...authProviders(deps), // Part 1
       ...setupProviders(deps), // Part 2
