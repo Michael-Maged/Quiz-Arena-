@@ -76,6 +76,8 @@ List<SingleChildWidget> packsProviders(AppDependencies deps) {
         },
         dispose: (_, listener) => listener.dispose(),
       ),
-    Provider<NotificationService>.value(value: FakeNotificationService()),
+    Provider<NotificationService>.value(
+      value: deps.notificationRuntime?.service ?? FakeNotificationService(),
+    ),
   ];
 }

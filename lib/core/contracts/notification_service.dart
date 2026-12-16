@@ -4,6 +4,8 @@
 abstract interface class NotificationService {
   Future<void> init();
 
+  Future<bool?> requestPermission();
+
   Future<void> show({
     required int id,
     required String title,
@@ -22,4 +24,9 @@ abstract interface class NotificationService {
   });
 
   Future<void> cancel(int id);
+}
+
+abstract final class NotificationIds {
+  static const dailyReminder = 1001;
+  static const streakReminder = 1002;
 }

@@ -62,6 +62,7 @@ class LocalNotificationService implements contract.NotificationService {
     }
   }
 
+  @override
   Future<bool?> requestPermission() async {
     await init();
     if (kIsWeb) return null;

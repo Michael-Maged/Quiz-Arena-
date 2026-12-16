@@ -45,6 +45,7 @@ class GamePage extends StatelessWidget {
           matches: context.read<MatchRepository>(),
           scores: context.read<ScoreSubmitter>(),
           challenges: context.read<ChallengeRepository>(),
+          notifications: context.read<NotificationService>(),
           playerUid: player?.uid,
           playerName: player?.nickname,
         )..load();

@@ -34,11 +34,11 @@ class HomeViewModel extends ChangeNotifier {
   }) : _now = clock ?? DateTime.now;
 
   /// Notification IDs, so rescheduling replaces the old reminder.
-  static const dailyReminderId = 1001;
-  static const streakReminderId = 1002;
+  static const dailyReminderId = NotificationIds.dailyReminder;
+  static const streakReminderId = NotificationIds.streakReminder;
 
   /// Times of the two reminders (local time).
-  static const dailyReminderHour = 12;
+  static const dailyReminderHour = 18;
   static const streakReminderHour = 20;
 
   final AuthRepository _auth;
@@ -52,6 +52,7 @@ class HomeViewModel extends ChangeNotifier {
   bool _dailyLoading = false;
   String? _dailyError;
   bool _disposed = false;
+  bool _permissionRequested = false;
 
   bool get isLoading => _isLoading;
   DayStreak get streak => _streak;
@@ -79,14 +80,19 @@ class HomeViewModel extends ChangeNotifier {
     _notify();
     try {
       final player = this.player;
-      final days = player == null
-          ? <DateTime>{}
-          : await _history.playedDays(playerUid: player.uid);
+      Set<DateTime> days;
+      try {
+        days = player == null
+            ? <DateTime>{}
+            : await _history.playedDays(playerUid: player.uid);
+      } catch (error, stackTrace) {
+        debugPrint(
+          'Could not load played days for the streak: $error\n$stackTrace',
+        );
+        days = <DateTime>{};
+      }
       _streak = DayStreak.from(days, today: _now());
       await _scheduleReminders();
-    } catch (_) {
-      // No history yet (or it can't be read): show a streak of 0 rather than an error.
-      _streak = DayStreak.from(const {}, today: _now());
     } finally {
       _isLoading = false;
       _notify();
@@ -96,34 +102,65 @@ class HomeViewModel extends ChangeNotifier {
   /// The daily reminder every day, and the "streak about to end" reminder this
   /// evening when there is a streak but no match today yet.
   Future<void> _scheduleReminders() async {
+    if (!_permissionRequested) {
+      try {
+        final granted = await _notifications.requestPermission();
+        _permissionRequested = true;
+        if (granted == false) {
+          debugPrint(
+            'Notification permission was denied; Home reminders may not appear.',
+          );
+        }
+      } catch (error, stackTrace) {
+        debugPrint(
+          'Could not request notification permission: $error\n$stackTrace',
+        );
+      }
+    }
+
     final now = _now();
     final today = DateTime(now.year, now.month, now.day);
 
     // Next time of the daily reminder: today, or tomorrow if it is past or already played.
     var daily = today.add(const Duration(hours: dailyReminderHour));
     if (!daily.isAfter(now) || dailyPlayed) {
-      daily = DateTime(today.year, today.month, today.day + 1, dailyReminderHour);
+      daily = DateTime(
+        today.year,
+        today.month,
+        today.day + 1,
+        dailyReminderHour,
+      );
     }
-    await _notifications.schedule(
-      id: dailyReminderId,
-      title: 'Your daily challenge is ready',
-      body: 'Ten new questions are waiting. Same questions for everyone!',
-      route: Routes.home,
-      at: daily,
-      repeatDaily: true,
-    );
+    try {
+      await _notifications.schedule(
+        id: dailyReminderId,
+        title: 'Your daily challenge is ready',
+        body: 'Ten new questions are waiting. Same questions for everyone!',
+        route: Routes.home,
+        at: daily,
+        repeatDaily: true,
+      );
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Could not schedule the daily challenge reminder: $error\n$stackTrace',
+      );
+    }
 
     final streakEnd = today.add(const Duration(hours: streakReminderHour));
-    if (_streak.atRisk && streakEnd.isAfter(now)) {
-      await _notifications.schedule(
-        id: streakReminderId,
-        title: 'Your ${_streak.days}-day streak is about to end',
-        body: 'Finish one match today to keep it going.',
-        route: Routes.home,
-        at: streakEnd,
-      );
-    } else {
-      await _notifications.cancel(streakReminderId);
+    try {
+      if (_streak.atRisk && streakEnd.isAfter(now)) {
+        await _notifications.schedule(
+          id: streakReminderId,
+          title: 'Your ${_streak.days}-day streak is about to end',
+          body: 'Finish one match today to keep it going.',
+          route: Routes.home,
+          at: streakEnd,
+        );
+      } else {
+        await _notifications.cancel(streakReminderId);
+      }
+    } catch (error, stackTrace) {
+      debugPrint('Could not update the streak reminder: $error\n$stackTrace');
     }
   }
 
