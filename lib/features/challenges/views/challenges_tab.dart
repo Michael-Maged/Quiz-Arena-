@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../app/routes.dart';
 import '../../../core/contracts/models/challenge.dart';
 import '../../../core/theme/spacing.dart';
+import '../logic/challenge_result.dart';
 import '../view_models/challenges_view_model.dart';
 
 enum _ChallengeList { received, sent }
@@ -139,6 +140,11 @@ class _ChallengeCard extends StatelessWidget {
     };
   }
 
+  bool get _canPlay =>
+      isReceived &&
+      challenge.status == ChallengeStatus.pending &&
+      challenge.toScore == null;
+
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
@@ -147,6 +153,8 @@ class _ChallengeCard extends StatelessWidget {
     final otherNickname = isReceived
         ? challenge.fromNickname
         : challenge.toNickname;
+    final playerScore = isReceived ? challenge.toScore : challenge.fromScore;
+    final otherScore = isReceived ? challenge.fromScore : challenge.toScore;
     return Card(
       child: Padding(
         padding: EdgeInsets.all(spacing.md),
@@ -181,13 +189,27 @@ class _ChallengeCard extends StatelessWidget {
             Text('${challenge.questions.length} questions'),
             SizedBox(height: spacing.xs),
             Text(_status, style: text.bodyMedium),
+            if (challenge.status == ChallengeStatus.completed) ...[
+              SizedBox(height: spacing.xs),
+              Text(
+                'You: ${playerScore ?? '-'}  |  '
+                '$otherNickname: ${otherScore ?? '-'}',
+              ),
+              Text(
+                challengeWinnerLabel(
+                  challenge,
+                  isReceived ? challenge.toUid : challenge.fromUid,
+                ),
+                style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
             SizedBox(height: spacing.sm),
             Align(
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton.icon(
                 onPressed: onOpen,
-                icon: Icon(isReceived ? Icons.play_arrow : Icons.open_in_new),
-                label: Text(isReceived ? 'Play' : 'View'),
+                icon: Icon(_canPlay ? Icons.play_arrow : Icons.open_in_new),
+                label: Text(_canPlay ? 'Play' : 'View'),
               ),
             ),
           ],

@@ -213,7 +213,66 @@ service cloud.firestore {
     }
 
     // ---------- friend challenges (Part 5) ----------
-    // Results fields are added by the challenge-results implementation.
+    // Challenges move from waitingForSender to pending to completed. Each
+    // participant may submit one result during their turn.
+
+    function validChallengeResultUpdate() {
+      return isMember()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid)
+        && request.resource.data.keys().hasOnly([
+          'fromUid', 'fromNickname', 'toUid', 'toNickname',
+          'questions', 'status', 'createdAt',
+          'fromScore', 'fromTimeMs', 'toScore', 'toTimeMs', 'completedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'fromUid', 'fromNickname', 'toUid', 'toNickname',
+          'questions', 'status', 'createdAt'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'fromScore', 'fromTimeMs',
+          'toScore', 'toTimeMs', 'completedAt'
+        ]);
+    }
+
+    function validSenderChallengeResult() {
+      return validChallengeResultUpdate()
+        && request.auth.uid == resource.data.fromUid
+        && resource.data.status == 'waitingForSender'
+        && resource.data.get('fromScore', null) == null
+        && resource.data.get('fromTimeMs', null) == null
+        && resource.data.get('toScore', null) == null
+        && resource.data.get('toTimeMs', null) == null
+        && request.resource.data.status == 'pending'
+        && request.resource.data.fromScore is int
+        && request.resource.data.fromScore >= 0
+        && request.resource.data.fromScore <= 30000
+        && request.resource.data.fromTimeMs is int
+        && request.resource.data.fromTimeMs >= 0
+        && !request.resource.data.keys().hasAny([
+          'toScore', 'toTimeMs', 'completedAt'
+        ]);
+    }
+
+    function validRecipientChallengeResult() {
+      return validChallengeResultUpdate()
+        && request.auth.uid == resource.data.toUid
+        && resource.data.status == 'pending'
+        && resource.data.get('fromScore', null) is int
+        && resource.data.get('fromTimeMs', null) is int
+        && request.resource.data.fromScore == resource.data.fromScore
+        && request.resource.data.fromTimeMs == resource.data.fromTimeMs
+        && resource.data.get('toScore', null) == null
+        && resource.data.get('toTimeMs', null) == null
+        && request.resource.data.status == 'completed'
+        && request.resource.data.toScore is int
+        && request.resource.data.toScore >= 0
+        && request.resource.data.toScore <= 30000
+        && request.resource.data.toTimeMs is int
+        && request.resource.data.toTimeMs >= 0
+        && request.resource.data.completedAt == request.time;
+    }
+
     match /challenges/{challengeId} {
       allow create: if isMember()
         && request.resource.data.keys().hasOnly([
@@ -240,10 +299,12 @@ service cloud.firestore {
       allow get, list: if isMember()
         && (resource.data.fromUid == request.auth.uid
           || resource.data.toUid == request.auth.uid);
-      allow update, delete: if false;
+      allow update: if validSenderChallengeResult()
+        || validRecipientChallengeResult();
+      allow delete: if false;
     }
 
     // ---------- other parts ----------
-    // Part 5 challenge-result updates are added separately. Anything else is denied.
+    // Anything else is denied.
   }
 }

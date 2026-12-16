@@ -1,9 +1,14 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../app/routes.dart';
 import '../../../core/contracts/auth_repository.dart';
 import '../../../core/contracts/models/challenge.dart';
+import '../../../core/contracts/models/enums.dart';
+import '../../../core/contracts/models/game_config.dart';
 import '../../../core/theme/spacing.dart';
+import '../logic/challenge_result.dart';
 import '../view_models/challenges_view_model.dart';
 
 class ChallengeDetailScreen extends StatefulWidget {
@@ -41,16 +46,23 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
       ? Future.value(widget.initialChallenge)
       : context.read<ChallengesViewModel>().getChallenge(widget.challengeId);
 
-  void _showGameplayPending() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Challenge gameplay will be connected in the results stage.',
-          ),
-        ),
+  Future<void> _playChallenge(Challenge challenge, String? playerName) async {
+    await context.push(
+      Routes.game,
+      extra: GameConfig(
+        mode: GameMode.challenge,
+        presetQuestions: challenge.questions,
+        challengeId: challenge.id,
+        questionCount: challenge.questions.length,
+        playerNames: [playerName ?? 'Player'],
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _challenge = context.read<ChallengesViewModel>().getChallenge(
+        widget.challengeId,
       );
+    });
   }
 
   @override
@@ -96,6 +108,10 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
           final otherNickname = isSender
               ? challenge.toNickname
               : challenge.fromNickname;
+          final playerScore = isSender
+              ? challenge.fromScore
+              : challenge.toScore;
+          final otherScore = isSender ? challenge.toScore : challenge.fromScore;
           final status = switch (challenge.status) {
             ChallengeStatus.waitingForSender =>
               'Waiting for the sender to play',
@@ -131,6 +147,18 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
                         SizedBox(height: spacing.sm),
                         Text('Score to beat: ${challenge.fromScore}'),
                       ],
+                      if (challenge.status == ChallengeStatus.completed) ...[
+                        SizedBox(height: spacing.sm),
+                        Text(
+                          'You: ${playerScore ?? '-'}'
+                          '  |  $otherNickname: ${otherScore ?? '-'}',
+                        ),
+                        SizedBox(height: spacing.xs),
+                        Text(
+                          challengeWinnerLabel(challenge, player?.uid ?? ''),
+                          style: text.titleMedium,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -139,7 +167,7 @@ class _ChallengeDetailScreenState extends State<ChallengeDetailScreen> {
                 SizedBox(height: spacing.md),
                 FilledButton.icon(
                   key: const ValueKey('play-challenge'),
-                  onPressed: _showGameplayPending,
+                  onPressed: () => _playChallenge(challenge, player?.nickname),
                   icon: const Icon(Icons.play_arrow),
                   label: const Text('Play challenge'),
                 ),

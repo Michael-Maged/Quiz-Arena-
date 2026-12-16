@@ -26,9 +26,13 @@ List<SingleChildWidget> packsProviders(AppDependencies deps) {
           localPacks: packs,
         )
       : const SharedPackUnavailableRepository();
-  final friendChallenges = deps.firebaseReady
+  final firestoreChallenges = deps.firebaseReady
       ? FirestoreFriendChallengeRepository(FirebaseFirestore.instance)
-      : const UnavailableFriendChallengeRepository();
+      : null;
+  final FriendChallengeRepository friendChallenges =
+      firestoreChallenges ?? const UnavailableFriendChallengeRepository();
+  final ChallengeRepository challengeResults =
+      firestoreChallenges ?? FakeChallengeRepository();
 
   return [
     Provider<QuestionPackRepository>.value(value: packs),
@@ -44,7 +48,7 @@ List<SingleChildWidget> packsProviders(AppDependencies deps) {
     ChangeNotifierProvider<QuestionPacksViewModel>(
       create: (_) => QuestionPacksViewModel(packs, sharedPacks)..load(),
     ),
-    Provider<ChallengeRepository>.value(value: FakeChallengeRepository()),
+    Provider<ChallengeRepository>.value(value: challengeResults),
     Provider<NotificationService>.value(value: FakeNotificationService()),
   ];
 }

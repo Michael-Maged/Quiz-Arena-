@@ -1,12 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../../core/contracts/challenge_repository.dart';
 import '../../../core/contracts/models/challenge.dart';
+import '../../../core/contracts/models/enums.dart';
+import '../../../core/contracts/models/match_result.dart';
 import '../../../core/contracts/models/player_profile.dart';
 import '../../../core/contracts/models/question.dart';
 import '../../auth/auth_validators.dart';
 import 'friend_challenge_repository.dart';
 
-class FirestoreFriendChallengeRepository implements FriendChallengeRepository {
+class FirestoreFriendChallengeRepository
+    implements FriendChallengeRepository, ChallengeRepository {
   FirestoreFriendChallengeRepository(this._firestore);
 
   final FirebaseFirestore _firestore;
@@ -95,6 +99,81 @@ class FirestoreFriendChallengeRepository implements FriendChallengeRepository {
     final document = await _challenges.doc(id).get();
     if (!document.exists) return null;
     return _challengeFromDocument(document);
+  }
+
+  @override
+  Future<void> submitChallengeResult(
+    String challengeId,
+    MatchResult result,
+  ) async {
+    if (result.config.mode != GameMode.challenge ||
+        result.config.challengeId != challengeId) {
+      throw ArgumentError('The result does not belong to this challenge.');
+    }
+    final playerUid = result.playerUid;
+    if (playerUid == null || playerUid.trim().isEmpty) {
+      throw StateError('Sign in with an account to submit a challenge result.');
+    }
+    final elapsedMs = result.totalTimeMs;
+    if (result.score < 0 || elapsedMs < 0) {
+      throw ArgumentError('Challenge scores and times cannot be negative.');
+    }
+
+    await _firestore.runTransaction((transaction) async {
+      final reference = _challenges.doc(challengeId);
+      final snapshot = await transaction.get(reference);
+      if (!snapshot.exists) {
+        throw StateError('Challenge $challengeId does not exist.');
+      }
+      final challenge = _challengeFromDocument(snapshot);
+      if (playerUid != challenge.fromUid && playerUid != challenge.toUid) {
+        throw StateError('You are not a participant in this challenge.');
+      }
+
+      final presetQuestions = result.config.presetQuestions;
+      if (result.config.questionCount != challenge.questions.length ||
+          presetQuestions == null ||
+          !_sameQuestions(presetQuestions, challenge.questions) ||
+          !_answersMatchChallenge(result, challenge.questions)) {
+        throw StateError(
+          'Only a completed attempt using this challenge\'s questions can be submitted.',
+        );
+      }
+
+      if (playerUid == challenge.fromUid) {
+        if (challenge.fromScore != null) {
+          throw StateError(
+            'You already played this challenge. Only your first attempt counts.',
+          );
+        }
+        if (challenge.status != ChallengeStatus.waitingForSender) {
+          throw StateError(
+            'The sender cannot play this challenge in its current state.',
+          );
+        }
+        transaction.update(reference, {
+          'fromScore': result.score,
+          'fromTimeMs': elapsedMs,
+          'status': ChallengeStatus.pending.name,
+        });
+        return;
+      }
+
+      if (challenge.toScore != null) {
+        throw StateError(
+          'You already played this challenge. Only your first attempt counts.',
+        );
+      }
+      if (challenge.status != ChallengeStatus.pending) {
+        throw StateError('This challenge is not ready for you to play.');
+      }
+      transaction.update(reference, {
+        'toScore': result.score,
+        'toTimeMs': elapsedMs,
+        'status': ChallengeStatus.completed.name,
+        'completedAt': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   @override
@@ -215,6 +294,41 @@ class FirestoreFriendChallengeRepository implements FriendChallengeRepository {
     if (value == null) return null;
     if (value is int) return value;
     throw const FormatException('Challenge scores must be integers.');
+  }
+
+  static bool _sameQuestions(List<Question> first, List<Question> second) {
+    if (first.length != second.length) return false;
+    for (var index = 0; index < first.length; index++) {
+      final left = first[index];
+      final right = second[index];
+      if (left.id != right.id ||
+          left.categoryId != right.categoryId ||
+          left.difficulty != right.difficulty ||
+          left.text != right.text ||
+          left.correctAnswer != right.correctAnswer ||
+          left.incorrectAnswers.length != right.incorrectAnswers.length) {
+        return false;
+      }
+      for (var answer = 0; answer < left.incorrectAnswers.length; answer++) {
+        if (left.incorrectAnswers[answer] != right.incorrectAnswers[answer]) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  static bool _answersMatchChallenge(
+    MatchResult result,
+    List<Question> questions,
+  ) {
+    if (result.answers.length != questions.length) return false;
+    for (var index = 0; index < questions.length; index++) {
+      if (result.answers[index].questionId != questions[index].id) {
+        return false;
+      }
+    }
+    return true;
   }
 }
 
