@@ -6,6 +6,7 @@ import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
 import '../../core/fakes/fake_challenge_repository.dart';
 import '../../core/fakes/fake_notification_service.dart';
+import '../../core/notifications/notification_service.dart';
 import '../challenges/repositories/firestore_friend_challenge_repository.dart';
 import '../challenges/repositories/friend_challenge_repository.dart';
 import '../challenges/sync/challenge_result_sync_service.dart';
@@ -59,6 +60,7 @@ List<SingleChildWidget> packsProviders(AppDependencies deps) {
     ),
     Provider<ChallengeResultSyncService>.value(value: challengeResultSync),
     Provider<ChallengeRepository>.value(value: challengeResults),
+    Provider<NotificationRuntime?>.value(value: deps.notificationRuntime),
     Provider<NotificationService>.value(value: FakeNotificationService()),
   ];
 }

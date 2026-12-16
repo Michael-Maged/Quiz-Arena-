@@ -9,6 +9,7 @@ import 'app/app_dependencies.dart';
 import 'app/providers.dart';
 import 'core/database/app_database.dart';
 import 'core/database/db_key_store.dart';
+import 'core/notifications/notification_service.dart';
 import 'firebase_options.dart';
 
 /// Only wires things together. Each part's code lives in its own folder.
@@ -24,11 +25,14 @@ Future<void> main() async {
     path: p.join(await databaseFactory.getDatabasesPath(), 'quiz_arena.db'),
     passwordProvider: keyStore.getOrCreateKey,
   );
+  final notificationRuntime = NotificationRuntime();
+  await notificationRuntime.init();
   final deps = AppDependencies(
     database: database,
     firebaseReady: await _initFirebase(),
     // Loaded before runApp, so the first frame already has the saved theme.
     preferences: await SharedPreferences.getInstance(),
+    notificationRuntime: notificationRuntime,
   );
 
   runApp(QuizArenaApp(providers: buildProviders(deps)));
@@ -38,7 +42,9 @@ Future<void> main() async {
 /// `flutterfire configure` (see docs/shared-setup.md); the app then runs on fakes.
 Future<bool> _initFirebase() async {
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
     return true;
   } catch (e) {
     debugPrint('Firebase is not configured yet, using fakes: $e');
