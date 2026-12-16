@@ -115,8 +115,10 @@ class FirestoreFriendChallengeRepository
       throw StateError('Sign in with an account to submit a challenge result.');
     }
     final elapsedMs = result.totalTimeMs;
-    if (result.score < 0 || elapsedMs < 0) {
-      throw ArgumentError('Challenge scores and times cannot be negative.');
+    if (result.score < 0 || result.score > 30000 || elapsedMs < 0) {
+      throw ArgumentError(
+        'Challenge scores and times are outside valid limits.',
+      );
     }
 
     await _firestore.runTransaction((transaction) async {
@@ -142,6 +144,11 @@ class FirestoreFriendChallengeRepository
 
       if (playerUid == challenge.fromUid) {
         if (challenge.fromScore != null) {
+          if (challenge.status != ChallengeStatus.waitingForSender &&
+              challenge.fromScore == result.score &&
+              challenge.fromTimeMs == elapsedMs) {
+            return;
+          }
           throw StateError(
             'You already played this challenge. Only your first attempt counts.',
           );
@@ -160,6 +167,11 @@ class FirestoreFriendChallengeRepository
       }
 
       if (challenge.toScore != null) {
+        if (challenge.status == ChallengeStatus.completed &&
+            challenge.toScore == result.score &&
+            challenge.toTimeMs == elapsedMs) {
+          return;
+        }
         throw StateError(
           'You already played this challenge. Only your first attempt counts.',
         );

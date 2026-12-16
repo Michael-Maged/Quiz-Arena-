@@ -8,6 +8,9 @@ import '../../core/fakes/fake_challenge_repository.dart';
 import '../../core/fakes/fake_notification_service.dart';
 import '../challenges/repositories/firestore_friend_challenge_repository.dart';
 import '../challenges/repositories/friend_challenge_repository.dart';
+import '../challenges/sync/challenge_result_sync_service.dart';
+import '../challenges/sync/pending_challenge_results_store.dart';
+import '../challenges/sync/pending_challenge_results_tables.dart';
 import '../challenges/view_models/challenges_view_model.dart';
 import 'data_sources/pack_tables.dart';
 import 'repositories/firestore_shared_pack_repository.dart';
@@ -19,6 +22,7 @@ import 'view_models/question_packs_view_model.dart';
 /// Part 5's providers. Swap a fake for the real version here, in one line.
 List<SingleChildWidget> packsProviders(AppDependencies deps) {
   deps.database.registerTables(packTables);
+  deps.database.registerTables(pendingChallengeResultsTables);
   final packs = QuestionPackRepositoryImpl(deps.database);
   final sharedPacks = deps.firebaseReady
       ? FirestoreSharedPackRepository(
@@ -31,8 +35,13 @@ List<SingleChildWidget> packsProviders(AppDependencies deps) {
       : null;
   final FriendChallengeRepository friendChallenges =
       firestoreChallenges ?? const UnavailableFriendChallengeRepository();
-  final ChallengeRepository challengeResults =
-      firestoreChallenges ?? FakeChallengeRepository();
+  final challengeResultSync = ChallengeResultSyncService(
+    store: PendingChallengeResultsStore(deps.database),
+    uploader: firestoreChallenges,
+  );
+  final ChallengeRepository challengeResults = deps.firebaseReady
+      ? challengeResultSync
+      : FakeChallengeRepository();
 
   return [
     Provider<QuestionPackRepository>.value(value: packs),
@@ -48,6 +57,7 @@ List<SingleChildWidget> packsProviders(AppDependencies deps) {
     ChangeNotifierProvider<QuestionPacksViewModel>(
       create: (_) => QuestionPacksViewModel(packs, sharedPacks)..load(),
     ),
+    Provider<ChallengeResultSyncService>.value(value: challengeResultSync),
     Provider<ChallengeRepository>.value(value: challengeResults),
     Provider<NotificationService>.value(value: FakeNotificationService()),
   ];

@@ -166,8 +166,12 @@ void main() {
         throwsA(isA<StateError>()),
       );
       await repository.submitChallengeResult(challenge.id, senderResult);
+      await repository.submitChallengeResult(challenge.id, senderResult);
       await expectLater(
-        repository.submitChallengeResult(challenge.id, senderResult),
+        repository.submitChallengeResult(
+          challenge.id,
+          _result(challenge, playerUid: 'from-1', score: 10),
+        ),
         throwsA(
           isA<StateError>().having(
             (error) => error.message,
@@ -177,8 +181,12 @@ void main() {
         ),
       );
       await repository.submitChallengeResult(challenge.id, recipientResult);
+      await repository.submitChallengeResult(challenge.id, recipientResult);
       await expectLater(
-        repository.submitChallengeResult(challenge.id, recipientResult),
+        repository.submitChallengeResult(
+          challenge.id,
+          _result(challenge, playerUid: 'to-1', score: 7),
+        ),
         throwsA(
           isA<StateError>().having(
             (error) => error.message,

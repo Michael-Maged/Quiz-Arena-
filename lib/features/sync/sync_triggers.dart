@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 /// Calls [onOnline] whenever the device goes from no connection to a connection.
 ///
 /// `connectivity_plus` only says "wifi/mobile is on", not that the internet works,
-/// so a sync started here may still fail; the score then just stays queued.
+/// so a sync started here may still fail; the item stays queued.
 class ConnectivityWatcher {
   ConnectivityWatcher({
     required Stream<List<ConnectivityResult>> changes,
@@ -29,7 +29,7 @@ class ConnectivityWatcher {
 }
 
 /// Starts a sync when the app starts, when it comes back to the foreground and
-/// when the connection comes back. (Submitting a score also starts one.)
+/// when the connection comes back. Submitting a score or challenge result also starts one.
 class SyncTriggers {
   SyncTriggers({
     required void Function() sync,
