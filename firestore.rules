@@ -212,7 +212,38 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
     }
 
+    // ---------- friend challenges (Part 5) ----------
+    // Results fields are added by the challenge-results implementation.
+    match /challenges/{challengeId} {
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly([
+          'fromUid', 'fromNickname', 'toUid', 'toNickname',
+          'questions', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'fromUid', 'fromNickname', 'toUid', 'toNickname',
+          'questions', 'status', 'createdAt'
+        ])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.fromNickname
+          == get(playerPath(request.auth.uid)).data.nickname
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && exists(playerPath(request.resource.data.toUid))
+        && request.resource.data.toNickname
+          == get(playerPath(request.resource.data.toUid)).data.nickname
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() >= 5
+        && request.resource.data.questions.size() <= 50
+        && request.resource.data.status == 'waitingForSender'
+        && request.resource.data.createdAt == request.time;
+      allow get, list: if isMember()
+        && (resource.data.fromUid == request.auth.uid
+          || resource.data.toUid == request.auth.uid);
+      allow update, delete: if false;
+    }
+
     // ---------- other parts ----------
-    // Part 5 challenge rules are added separately. Anything not listed is denied.
+    // Part 5 challenge-result updates are added separately. Anything else is denied.
   }
 }

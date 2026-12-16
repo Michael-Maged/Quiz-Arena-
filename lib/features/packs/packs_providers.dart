@@ -6,6 +6,9 @@ import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
 import '../../core/fakes/fake_challenge_repository.dart';
 import '../../core/fakes/fake_notification_service.dart';
+import '../challenges/repositories/firestore_friend_challenge_repository.dart';
+import '../challenges/repositories/friend_challenge_repository.dart';
+import '../challenges/view_models/challenges_view_model.dart';
 import 'data_sources/pack_tables.dart';
 import 'repositories/firestore_shared_pack_repository.dart';
 import 'repositories/question_pack_repository.dart';
@@ -23,10 +26,21 @@ List<SingleChildWidget> packsProviders(AppDependencies deps) {
           localPacks: packs,
         )
       : const SharedPackUnavailableRepository();
+  final friendChallenges = deps.firebaseReady
+      ? FirestoreFriendChallengeRepository(FirebaseFirestore.instance)
+      : const UnavailableFriendChallengeRepository();
 
   return [
     Provider<QuestionPackRepository>.value(value: packs),
     Provider<SharedPackRepository>.value(value: sharedPacks),
+    Provider<FriendChallengeRepository>.value(value: friendChallenges),
+    ChangeNotifierProvider<ChallengesViewModel>(
+      create: (context) => ChallengesViewModel(
+        challenges: friendChallenges,
+        trivia: context.read<TriviaRepository>(),
+        auth: context.read<AuthRepository>(),
+      ),
+    ),
     ChangeNotifierProvider<QuestionPacksViewModel>(
       create: (_) => QuestionPacksViewModel(packs, sharedPacks)..load(),
     ),

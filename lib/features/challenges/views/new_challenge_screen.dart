@@ -1,10 +1,12 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../app/routes.dart';
-import '../../../core/contracts/models/challenge.dart';
+import '../../../core/contracts/models/category.dart';
+import '../../../core/contracts/models/enums.dart';
 import '../../../core/theme/spacing.dart';
-import 'challenge_detail_screen.dart';
+import '../view_models/challenges_view_model.dart';
 
 class NewChallengeScreen extends StatefulWidget {
   const NewChallengeScreen({super.key});
@@ -14,45 +16,35 @@ class NewChallengeScreen extends StatefulWidget {
 }
 
 class _NewChallengeScreenState extends State<NewChallengeScreen> {
-  static const _friends = ['Maya', 'Omar', 'Lina'];
-  static const _categories = [
-    'General Knowledge',
-    'Science',
-    'History',
-    'Geography',
-    'Sports',
-  ];
+  String _nicknameQuery = '';
 
-  String _query = '';
-  String? _selectedFriend;
-  String _category = _categories.first;
-  _ChallengeDifficulty _difficulty = _ChallengeDifficulty.medium;
-  int _questionCount = 10;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<ChallengesViewModel>().loadCategories();
+    });
+  }
 
-  List<String> get _matchingFriends => _friends
-      .where((friend) => friend.toLowerCase().contains(_query.toLowerCase()))
-      .toList();
-
-  void _sendChallenge() {
-    final friend = _selectedFriend;
-    if (friend == null) return;
-
-    context.push(
-      '${Routes.challenge}/preview',
-      extra: ChallengePreview(
-        friendNickname: friend,
-        category: _category,
-        difficulty: _difficulty.label,
-        questionCount: _questionCount,
-        status: ChallengeStatus.waitingForSender,
-      ),
-    );
+  Future<void> _sendChallenge(ChallengesViewModel viewModel) async {
+    try {
+      final challenge = await viewModel.sendChallenge();
+      if (!mounted) return;
+      context.push('${Routes.challenge}/${challenge.id}');
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.toString())));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final spacing = context.spacing;
     final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final vm = context.watch<ChallengesViewModel>();
     return Scaffold(
       appBar: AppBar(title: const Text('New challenge')),
       body: ListView(
@@ -62,75 +54,94 @@ class _NewChallengeScreenState extends State<NewChallengeScreen> {
           SizedBox(height: spacing.sm),
           TextField(
             key: const ValueKey('challenge-friend-search'),
+            textCapitalization: TextCapitalization.none,
             decoration: const InputDecoration(
               labelText: 'Search by nickname',
+              helperText: 'Enter at least 2 characters.',
               prefixIcon: Icon(Icons.search),
             ),
-            onChanged: (value) => setState(() {
-              _query = value;
-              if (_selectedFriend != null &&
-                  !_matchingFriends.contains(_selectedFriend)) {
-                _selectedFriend = null;
-              }
-            }),
+            onChanged: (query) {
+              setState(() => _nicknameQuery = query);
+              vm.searchPlayers(query);
+            },
           ),
           SizedBox(height: spacing.sm),
-          if (_matchingFriends.isEmpty)
+          if (vm.searchingPlayers)
+            const Center(child: CircularProgressIndicator())
+          else if (vm.searchError != null)
+            Text(
+              vm.searchError!,
+              style: text.bodyMedium?.copyWith(color: scheme.error),
+            )
+          else if (vm.matchingPlayers.isEmpty)
             Padding(
-              padding: EdgeInsets.symmetric(vertical: spacing.md),
-              child: Text('No friends match that nickname.'),
+              padding: EdgeInsets.symmetric(vertical: spacing.sm),
+              child: Text(
+                _nicknameQuery.trim().length < 2
+                    ? 'Enter at least 2 characters to search.'
+                    : 'No players match that nickname.',
+              ),
             )
           else
-            for (final friend in _matchingFriends)
+            for (final player in vm.matchingPlayers)
               Padding(
                 padding: EdgeInsets.only(bottom: spacing.xs),
                 child: Card(
-                  color: friend == _selectedFriend
-                      ? Theme.of(context).colorScheme.secondaryContainer
+                  color: player.uid == vm.selectedPlayer?.uid
+                      ? scheme.secondaryContainer
                       : null,
                   child: ListTile(
-                    key: ValueKey('challenge-friend-$friend'),
-                    onTap: () => setState(() => _selectedFriend = friend),
+                    key: ValueKey('challenge-friend-${player.uid}'),
+                    onTap: () => vm.selectPlayer(player),
                     leading: CircleAvatar(
-                      backgroundColor: Theme.of(context)
-                          .colorScheme
-                          .tertiaryContainer,
-                      foregroundColor: Theme.of(context)
-                          .colorScheme
-                          .onTertiaryContainer,
-                      child: Text(friend.characters.first),
+                      backgroundColor: scheme.tertiaryContainer,
+                      foregroundColor: scheme.onTertiaryContainer,
+                      child: Text(player.nickname.characters.first),
                     ),
-                    title: Text(friend),
-                    trailing: friend == _selectedFriend
+                    title: Text(player.nickname),
+                    trailing: player.uid == vm.selectedPlayer?.uid
                         ? const Icon(Icons.check_circle)
                         : const Icon(Icons.chevron_right),
                   ),
                 ),
               ),
           SizedBox(height: spacing.md),
-          DropdownButtonFormField<String>(
-            key: const ValueKey('challenge-category'),
-            initialValue: _category,
-            decoration: const InputDecoration(labelText: 'Category'),
-            items: [
-              for (final category in _categories)
-                DropdownMenuItem(value: category, child: Text(category)),
-            ],
-            onChanged: (category) {
-              if (category != null) setState(() => _category = category);
-            },
-          ),
+          Text('Challenge settings', style: text.titleLarge),
+          SizedBox(height: spacing.sm),
+          if (vm.loadingCategories)
+            const Center(child: CircularProgressIndicator())
+          else if (vm.categoryError != null)
+            Text(
+              vm.categoryError!,
+              style: text.bodyMedium?.copyWith(color: scheme.error),
+            )
+          else if (vm.categories.isEmpty)
+            const Text('No categories are available right now.')
+          else
+            DropdownButtonFormField<Category>(
+              key: const ValueKey('challenge-category'),
+              initialValue: vm.selectedCategory,
+              decoration: const InputDecoration(labelText: 'Category'),
+              items: [
+                for (final category in vm.categories)
+                  DropdownMenuItem(value: category, child: Text(category.name)),
+              ],
+              onChanged: vm.selectCategory,
+            ),
           SizedBox(height: spacing.lg),
           Text('Difficulty', style: text.titleMedium),
           SizedBox(height: spacing.sm),
-          SegmentedButton<_ChallengeDifficulty>(
+          SegmentedButton<Difficulty>(
             segments: [
-              for (final difficulty in _ChallengeDifficulty.values)
-                ButtonSegment(value: difficulty, label: Text(difficulty.label)),
+              for (final difficulty in Difficulty.values)
+                ButtonSegment(
+                  value: difficulty,
+                  label: Text(_label(difficulty)),
+                ),
             ],
-            selected: {_difficulty},
+            selected: {vm.difficulty},
             onSelectionChanged: (selection) =>
-                setState(() => _difficulty = selection.first),
+                vm.selectDifficulty(selection.first),
           ),
           SizedBox(height: spacing.lg),
           Text('Number of questions', style: text.titleMedium),
@@ -141,29 +152,33 @@ class _NewChallengeScreenState extends State<NewChallengeScreen> {
               ButtonSegment(value: 10, label: Text('10')),
               ButtonSegment(value: 15, label: Text('15')),
             ],
-            selected: {_questionCount},
+            selected: {vm.questionCount},
             onSelectionChanged: (selection) =>
-                setState(() => _questionCount = selection.first),
+                vm.selectQuestionCount(selection.first),
           ),
           SizedBox(height: spacing.lg),
           FilledButton.icon(
             key: const ValueKey('send-challenge'),
-            onPressed: _selectedFriend == null ? null : _sendChallenge,
-            icon: const Icon(Icons.send),
+            onPressed:
+                vm.selectedPlayer == null ||
+                    vm.selectedCategory == null ||
+                    vm.sending
+                ? null
+                : () => _sendChallenge(vm),
+            icon: vm.sending
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.send),
             label: const Text('Send challenge'),
           ),
         ],
       ),
     );
   }
-}
 
-enum _ChallengeDifficulty {
-  easy('Easy'),
-  medium('Medium'),
-  hard('Hard');
-
-  const _ChallengeDifficulty(this.label);
-
-  final String label;
+  static String _label(Difficulty difficulty) =>
+      '${difficulty.name[0].toUpperCase()}${difficulty.name.substring(1)}';
 }
