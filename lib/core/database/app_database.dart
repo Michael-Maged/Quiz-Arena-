@@ -21,7 +21,7 @@ class AppDatabase {
   AppDatabase({
     required this.databaseFactory,
     required this.path,
-    this.version = 1,
+    this.version = 2,
     this.passwordProvider,
   });
 

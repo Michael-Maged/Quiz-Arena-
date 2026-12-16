@@ -5,10 +5,18 @@ import '../../app/app_dependencies.dart';
 import '../../core/contracts/contracts.dart';
 import '../../core/fakes/fake_challenge_repository.dart';
 import '../../core/fakes/fake_notification_service.dart';
+import 'data_sources/pack_tables.dart';
+import 'repositories/question_pack_repository.dart';
+import 'repositories/question_pack_repository_impl.dart';
 
 /// Part 5's providers. Swap a fake for the real version here, in one line.
-/// Register Part 5's tables (question_packs, pack_questions, ...) on `deps.database` here too.
-List<SingleChildWidget> packsProviders(AppDependencies deps) => [
-      Provider<ChallengeRepository>.value(value: FakeChallengeRepository()),
-      Provider<NotificationService>.value(value: FakeNotificationService()),
-    ];
+List<SingleChildWidget> packsProviders(AppDependencies deps) {
+  deps.database.registerTables(packTables);
+  final packs = QuestionPackRepositoryImpl(deps.database);
+
+  return [
+    Provider<QuestionPackRepository>.value(value: packs),
+    Provider<ChallengeRepository>.value(value: FakeChallengeRepository()),
+    Provider<NotificationService>.value(value: FakeNotificationService()),
+  ];
+}
