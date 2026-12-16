@@ -56,7 +56,9 @@ service cloud.firestore {
     // scores/{matchId} { uid, score, mode, weekId, createdAt }
 
     match /scores/{matchId} {
-      allow read: if isSelf(resource.data.uid);
+      // The upload transaction reads the marker before it exists (resource == null)
+      // to see if the match was already counted.
+      allow read: if isMember() && (resource == null || resource.data.uid == request.auth.uid);
       allow create: if isSelf(request.resource.data.uid)
         && request.resource.data.keys().hasOnly(['uid', 'score', 'mode', 'weekId', 'createdAt'])
         && request.resource.data.score is int
